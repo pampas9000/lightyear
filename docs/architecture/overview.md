@@ -111,7 +111,7 @@ Job 的每种转换只在 `server/internal/services/jobstate` 实现一次：领
 ## 扩展点（尚未实现）
 
 - **新操作**（AI 放大、生图、编辑）：在 `operation` 加一个值、在 orchestrator 里映射到新的队列（如 `q:gpu`）、部署对应的 worker 池；表结构不变。多输入的操作出现时再给 `jobs` 加输入列。
-- **webhook**：对外的 `/v1` 已提供 API Key 认证、异步提交（`202` + `Location`）、ETag 轮询、`Idempotency-Key`、URL 源与结果下载链接（见 [HTTP API §对外 API](/contracts/http-api#对外-api-v1)），`/mcp` 以三个 MCP 工具提供同样的能力（见 [MCP](/contracts/mcp)）；webhook 尚未实现，计划见[路线图第 9 步](/roadmap#第-9-步-对外-api-与-mcp-只做异步)。
+- **webhook**：对外的 `/v1` 已提供 API Key 认证、异步提交（`202` + `Location`）、ETag 轮询、`Idempotency-Key`、URL 源与结果下载链接（见 [HTTP API §对外 API](/contracts/http-api#对外-api-v1)），`/mcp` 以三个 MCP 工具提供同样的能力（见 [MCP](/contracts/mcp)）；webhook 尚未实现。
 
 ## 相关文档
 

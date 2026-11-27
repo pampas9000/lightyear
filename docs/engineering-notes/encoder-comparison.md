@@ -1,6 +1,6 @@
 # 编码器对比：libvips 与 libjxl / libavif
 
-2026-10。问题：lightyear 通过 libvips 编码 JXL 和 AVIF，与直接调用 libjxl（`cjxl`）、libavif（`avifenc`）相比，同等画质下的体积有没有损失？结论与当前链路见[转码链路](/compute/pipeline)，据此做的决定见[路线图](/roadmap#已做的决定)。
+2026-10。问题：lightyear 通过 libvips 编码 JXL 和 AVIF，与直接调用 libjxl（`cjxl`）、libavif（`avifenc`）相比，同等画质下的体积有没有损失？结论与当前链路见[转码链路](/compute/pipeline)，据此做的决定见[决定记录](/decisions#处理核心与编码)。
 
 ## 方法
 
@@ -57,7 +57,7 @@ libvips 的 `heifsave` 固定给 libheif 的 aom 插件传两个参数，且没�
 - **AVIF** 只在截图类内容上有损失，原因是 libvips 固定关闭了 intrabc，而不是 libheif 或 aom 本身。修复方式有两种：给 libvips 加参数（需要上游合入，浏览器端的 wasm-vips 也要跟进），或服务端直接调用 libavif。
 - **默认速度档**：libjxl 与 libvips 的 JXL 默认都是 effort 7。AVIF 的默认值不一致：libvips 是 effort 4（aom speed 5），libavif 是 speed 6。当时 lightyear 默认 `effort=5`，对应 JXL effort 5、AVIF speed 5（后已改为不填即用编码器自身默认）。
 
-据此做的决定与后续验证项记在[路线图](/roadmap#已做的决定)。
+据此做的决定记在[决定记录](/decisions#处理核心与编码)。
 
 ## 复测：服务端 AVIF 改走 libavif 之后
 

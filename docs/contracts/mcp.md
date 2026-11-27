@@ -25,7 +25,7 @@ Authorization: Bearer ly_…
 ```
 
 - 每个请求都要带 key，`initialize` 与 `tools/list` 也一样。没带、key 不存在或已吊销时返回 HTTP `401` 与 `WWW-Authenticate: Bearer realm="lightyear"`。
-- 不支持 OAuth。没有 `/.well-known/oauth-protected-resource`（`404`），所以收到 `401` 后尝试 OAuth 发现的客户端会以认证失败结束；在客户端配置里直接写上面的请求头。OAuth 2.1 在[路线图 9.12](/roadmap#第-9-步-对外-api-与-mcp-只做异步)。
+- 不支持 OAuth。没有 `/.well-known/oauth-protected-resource`（`404`），所以收到 `401` 后尝试 OAuth 发现的客户端会以认证失败结束；在客户端配置里直接写上面的请求头。OAuth 2.1 要等出现只支持 OAuth 的重要客户端再做，见[决定记录](/decisions#对外-api-与-mcp)。
 - scope 在调用工具时检查：缺少时工具返回 `error.auth.insufficient_scope`（见下文[错误](#错误)），而不是 HTTP `403`。`tools/list` 列出全部工具，不按 key 的 scope 过滤。
 
 ## 工具

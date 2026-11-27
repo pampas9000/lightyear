@@ -15,7 +15,7 @@ export default defineConfig({
       { text: '处理核心', link: '/compute/imageops' },
       { text: '测试', link: '/quality/fixtures' },
       { text: '工程笔记', link: '/engineering-notes/' },
-      { text: '路线图', link: '/roadmap' }
+      { text: '决定记录', link: '/decisions' }
     ],
 
     sidebar: [
@@ -23,7 +23,7 @@ export default defineConfig({
         text: '快速开始',
         items: [
           { text: '安装与运行', link: '/getting-started' },
-          { text: '改进路线图', link: '/roadmap' }
+          { text: '决定记录', link: '/decisions' }
         ]
       },
       {

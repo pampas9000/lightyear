@@ -21,7 +21,16 @@ A change on the left is incomplete until the right is done in the same commit.
 | `compute/crates/imageops` | Mirror it in `web/app/lib/vips-ops.ts` (or the reverse), then run `task test:consistency` |
 | Models in `server/internal/models` | Check `server/internal/schema` (drops and enums) and the data model in `docs/architecture/overview.md` |
 | i18n text | All six files in `web/i18n/locales` |
-| Plans, known issues, decisions | `docs/roadmap.md` only; other pages describe the current state |
+| A plan or known issue | A Linear issue (see Work tracking); docs describe only the current state |
+| A decision, or a change to one | A row in `docs/decisions.md` with the reason and the rejected options; mark the row it replaces |
+
+## Work tracking
+
+Plans, known issues and tasks live in Linear: project **lightyear**, team **STA** (issues `STA-NN`). The repo is public, so describe unfixed security problems only in Linear, never in commits, PRs, GitHub issues or docs.
+
+- **Pick**: milestones are batches worked in order (批次 1 before 批次 2). An issue is ready when earlier milestones are done and every blocked-by issue is done. An issue labelled `Decision` waits for the user's choice: ask them.
+- **Start**: read the issue (问题 / 改法 / 验收 / 同时改), confirm in the code that the problem still exists, set it to In Progress, and work on its Linear branch name (it contains `sta-NN`). When 改法 no longer fits the code, solve the 问题 and record what you did instead.
+- **Finish**: every 验收 item is ticked. Comment on the issue with what changed, how it was verified, and what is left. Leftover work becomes a new issue in the project, with a milestone and blocked-by where needed. Set the issue to Done when the change lands.
 
 ## Done means
 
@@ -31,6 +40,7 @@ A change on the left is incomplete until the right is done in the same commit.
   - Rust: `cargo test --workspace`. It needs `cjxl` and `djxl`.
   - Image behavior: also run `task test:fixtures` and `task test:consistency`.
 - UI changes have been viewed in a browser (`task web`, port 3000).
+- The Linear issue is finished as described in Work tracking.
 - `task doctor` lists the toolchain (libvips ≥ 8.17, libavif ≥ 1.1, cjxl/djxl, Node ≥ 23.6).
 
 ## Gotchas

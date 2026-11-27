@@ -59,7 +59,7 @@ scripts/   consistency test and image fixtures
 - lowercase kebab-case directories; Rust crates in `compute` are prefixed with `compute-`
 - UUID v7 primary keys, no physical foreign keys, `snake_case` columns and JSON fields
 - `ImageOptions` is defined once in Rust; the JSON Schema and TS types are generated (`task gen:types`), Go runs the shared fixtures
-- update the nearest doc when a boundary changes; plans and known issues go to [the roadmap](docs/roadmap.md)
+- update the nearest doc when a boundary changes; decisions and their reasons go to [the decision record](docs/decisions.md); plans and known issues are tracked in Linear, not in the repo
 
 ## License
 
