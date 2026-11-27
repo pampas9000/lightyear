@@ -21,12 +21,15 @@ A change on the left is incomplete until the right is done in the same commit.
 | `compute/crates/imageops` | Mirror it in `web/app/lib/vips-ops.ts` (or the reverse), then run `task test:consistency` |
 | Models in `server/internal/models` | Check `server/internal/schema` (drops and enums) and the data model in `docs/architecture/overview.md` |
 | i18n text | All six files in `web/i18n/locales` |
-| A plan or known issue | A Linear issue (see Work tracking); docs describe only the current state |
 | A decision, or a change to one | A row in `docs/decisions.md` with the reason and the rejected options; mark the row it replaces |
+
+## What goes in git
+
+Commit only documents that stay true as the code evolves: architecture, design rules, contracts, guides, and the decisions in `docs/decisions.md` with their reasons and trade-offs. Plans, known issues, audits, verification notes, status and anything else that goes stale once the work is done belong in Linear, not in git. Scratch files and one-off scripts stay out of the repo entirely: keep them in your scratchpad or in `temp/` (ignored).
 
 ## Work tracking
 
-Plans, known issues and tasks live in Linear: project **lightyear**, team **STA** (issues `STA-NN`). The repo is public, so describe unfixed security problems only in Linear, never in commits, PRs, GitHub issues or docs.
+Linear: project **lightyear**, team **STA** (issues `STA-NN`). The repo is public, so describe unfixed security problems only in Linear, never in commits, PRs, GitHub issues or docs.
 
 - **Pick**: milestones are batches worked in order (批次 1 before 批次 2). An issue is ready when earlier milestones are done and every blocked-by issue is done. An issue labelled `Decision` waits for the user's choice: ask them.
 - **Start**: read the issue (问题 / 改法 / 验收 / 同时改), confirm in the code that the problem still exists, set it to In Progress, and work on its Linear branch name (it contains `sta-NN`). When 改法 no longer fits the code, solve the 问题 and record what you did instead.
@@ -45,6 +48,8 @@ Plans, known issues and tasks live in Linear: project **lightyear**, team **STA*
 
 ## Gotchas
 
+- Starting a binary inside the repo picks up the shared `.env` for every variable you did not set. The Go config reads `./.env` and `../.env`, and the Rust worker's `dotenvy` searches every parent directory. Start processes from a directory outside the repo, or set every variable the process reads.
+- On macOS with Homebrew, libarchive is keg-only, so pkg-config cannot resolve libvips and `task check:compute` and `task doctor` fail. Prefix the command with `PKG_CONFIG_PATH="$(brew --prefix libarchive)/lib/pkgconfig"`.
 - libvips silently ignores an unknown option name. To prove an encoder or loader option has an effect, read the output back in a test and check it.
 - `thumbnail` always outputs 8-bit. Sources deeper than 8-bit take the `full_depth` path in `compute-imageops`.
 - wasm-vips runs under Node (`node scripts/consistency.ts`), not Bun, which hangs on its threads. It cannot do HEIC, and it cannot read JXL files that carry Exif.

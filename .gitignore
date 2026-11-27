@@ -1,6 +1,5 @@
 # Rust workspace
 /target
-/compute/bindings/wasm/pkg
 
 # Go
 /server/bin/
@@ -31,6 +30,18 @@ Thumbs.db
 docs/.vitepress/dist
 docs/.vitepress/cache
 
-
+# Env files (only the example is committed)
 .env
-temp
+.env.*
+!.env.example
+
+# Agent sessions, worktrees and local tool config
+.claude/
+
+# Scratch files and one-off output
+temp/
+tmp/
+scratch/
+*.tmp
+*.bak
+*.orig

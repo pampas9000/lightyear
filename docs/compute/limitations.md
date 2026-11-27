@@ -16,10 +16,6 @@
 
 探测方式是读取容器里第一个 `colr`/`nclx` box（或 PNG `cICP` chunk）的传递函数字段，不解析 item 关系。
 
-### 以后的 HDR 通道
-
-计划在 `compute-imageops` 旁加一条只处理 HDR 的路径，用 libavif / libultrahdr 在容器层处理 gain map，元数据与 libvips 的 `gainmap-data` 对齐；libvips 支持 AVIF gain map 后可整体删除。背景调研见 [HDR Gain Map 调研](/engineering-notes/gain-map-research)。
-
 ## 服务端
 
 - **元数据**：`metadata=keep` 保留 EXIF、XMP、IPTC；方向一律烘焙进像素。不支持只保留其中一部分。
