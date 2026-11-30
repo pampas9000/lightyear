@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"transcoder/server/internal/compression"
@@ -68,7 +69,9 @@ func (j *JSON) Scan(value any) error {
 	}
 }
 
-var pgTypeMap = pgtype.NewMap()
+// pgTypeMaps hands out pgtype.Maps. A Map caches encode and scan plans
+// without locking, so one Map must never be used by two goroutines at once.
+var pgTypeMaps = sync.Pool{New: func() any { return pgtype.NewMap() }}
 
 // StringArray is a PostgreSQL text[] column backed by pgx/v5.
 type StringArray []string
@@ -77,7 +80,9 @@ func (a StringArray) Value() (driver.Value, error) {
 	if a == nil {
 		return nil, nil
 	}
-	buf, err := pgTypeMap.Encode(pgtype.TextArrayOID, pgtype.TextFormatCode, []string(a), nil)
+	m := pgTypeMaps.Get().(*pgtype.Map)
+	defer pgTypeMaps.Put(m)
+	buf, err := m.Encode(pgtype.TextArrayOID, pgtype.TextFormatCode, []string(a), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -89,8 +94,10 @@ func (a *StringArray) Scan(value any) error {
 		*a = nil
 		return nil
 	}
+	m := pgTypeMaps.Get().(*pgtype.Map)
+	defer pgTypeMaps.Put(m)
 	var dst []string
-	if err := pgTypeMap.SQLScanner(&dst).Scan(value); err != nil {
+	if err := m.SQLScanner(&dst).Scan(value); err != nil {
 		return err
 	}
 	*a = dst
@@ -344,13 +351,13 @@ type Workflow struct {
 // the plaintext is shown once, when the key is created.
 type APIKey struct {
 	Base
-	OwnerID    uuid.UUID      `gorm:"type:uuid;not null;index" json:"-"`
-	Name       string         `gorm:"type:varchar(64);not null" json:"name"`
-	Prefix     string         `gorm:"type:varchar(16);not null" json:"prefix"`
-	KeyHash    string         `gorm:"type:varchar(64);not null;uniqueIndex" json:"-"`
+	OwnerID    uuid.UUID   `gorm:"type:uuid;not null;index" json:"-"`
+	Name       string      `gorm:"type:varchar(64);not null" json:"name"`
+	Prefix     string      `gorm:"type:varchar(16);not null" json:"prefix"`
+	KeyHash    string      `gorm:"type:varchar(64);not null;uniqueIndex" json:"-"`
 	Scopes     StringArray `gorm:"type:text[];not null" json:"scopes"`
-	LastUsedAt *time.Time     `json:"last_used_at"`
-	RevokedAt  *time.Time     `json:"revoked_at"`
+	LastUsedAt *time.Time  `json:"last_used_at"`
+	RevokedAt  *time.Time  `json:"revoked_at"`
 }
 
 func (APIKey) TableName() string { return "api_keys" }

@@ -156,8 +156,8 @@ tasks:
     desc: "运行 Go 后端服务单元测试"
     dir: server
     cmds:
-      - echo "==> Running Go backend unit tests..."
-      - go test -v ./...
+      - echo "==> Running Go backend unit tests (race detector on)..."
+      - go test -race ./...
 
   test:compute:
     desc: "运行 Rust 计算核心与工作器单元测试"

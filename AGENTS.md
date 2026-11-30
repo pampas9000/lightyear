@@ -39,7 +39,7 @@ Linear: project **lightyear**, team **STA** (issues `STA-NN`). The repo is publi
 
 - `task check` passes. It covers Go build, cargo check, vue-tsc, and whether the schema and TS types are up to date.
 - Tests for each area you touched pass:
-  - Go: `go test ./server/...` with `TEST_DATABASE_URL` set.
+  - Go: `go test -race ./server/...` (or `task test:server`) with `TEST_DATABASE_URL` set. Keep `-race` on: a data race can crash the API process.
   - Rust: `cargo test --workspace`. It needs `cjxl` and `djxl`.
   - Image behavior: also run `task test:fixtures` and `task test:consistency`.
 - UI changes have been viewed in a browser (`task web`, port 3000).
