@@ -2,14 +2,16 @@
 // layouts: the compiler resolves them here against the installed header.
 
 #include <avif/avif.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
 typedef struct {
     const uint8_t *pixels;
+    size_t pixels_len; // at least height * row_bytes
     uint32_t width;
     uint32_t height;
-    uint32_t row_bytes;
+    size_t row_bytes;
     uint32_t channels;    // 3 (RGB) or 4 (RGBA, straight alpha)
     uint32_t pixel_depth; // 8 or 16 bits per sample in `pixels`
     uint32_t depth;       // 8, 10 or 12 bits in the AV1 stream
@@ -32,7 +34,31 @@ static int fail(char *err, size_t err_len, const char *what, avifResult result, 
     return -1;
 }
 
+// The Rust side computes the layout; this only refuses one libavif would
+// read past the end of.
+static int check_layout(const ly_avif_input *in, char *err, size_t err_len) {
+    size_t sample_bytes = in->pixel_depth == 16 ? 2 : 1;
+    if (!in->pixels || in->width == 0 || in->height == 0 || (in->channels != 3 && in->channels != 4) ||
+        (in->pixel_depth != 8 && in->pixel_depth != 16)) {
+        snprintf(err, err_len, "invalid pixels: %ux%u, %u channels, %u-bit", in->width, in->height, in->channels,
+                 in->pixel_depth);
+        return -1;
+    }
+    if (in->row_bytes > UINT32_MAX || in->row_bytes / in->channels / sample_bytes < in->width ||
+        in->pixels_len / in->row_bytes < in->height) {
+        snprintf(err, err_len, "pixel buffer of %zu bytes does not hold %u rows of %zu", in->pixels_len, in->height,
+                 in->row_bytes);
+        return -1;
+    }
+    return 0;
+}
+
 int ly_avif_encode(const ly_avif_input *in, uint8_t **out, size_t *out_len, char *err, size_t err_len) {
+    *out = NULL;
+    *out_len = 0;
+    if (check_layout(in, err, err_len)) {
+        return -1;
+    }
     avifPixelFormat format = in->lossless || in->yuv444 ? AVIF_PIXEL_FORMAT_YUV444 : AVIF_PIXEL_FORMAT_YUV420;
     avifImage *image = avifImageCreate(in->width, in->height, in->depth, format);
     avifEncoder *encoder = NULL;
@@ -84,7 +110,7 @@ int ly_avif_encode(const ly_avif_input *in, uint8_t **out, size_t *out_len, char
     rgb.format = in->channels == 4 ? AVIF_RGB_FORMAT_RGBA : AVIF_RGB_FORMAT_RGB;
     rgb.depth = in->pixel_depth;
     rgb.pixels = (uint8_t *)in->pixels;
-    rgb.rowBytes = in->row_bytes;
+    rgb.rowBytes = (uint32_t)in->row_bytes;
     if ((result = avifImageRGBToYUV(image, &rgb)) != AVIF_RESULT_OK) {
         fail(err, err_len, "RGB to YUV", result, NULL);
         goto done;
