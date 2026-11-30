@@ -119,6 +119,8 @@ enum Reply {
     Full(Vec<u8>),
     /// Bytes written before the server goes silent without closing.
     Stall(Vec<u8>),
+    /// A head, then one body byte every interval, never finishing.
+    Trickle(Vec<u8>, Duration),
 }
 
 fn respond(status: &str, headers: &[(&str, &str)], body: &[u8]) -> Reply {
@@ -188,6 +190,17 @@ async fn serve(handler: impl Fn(&str, u16) -> Reply + Send + Sync + 'static) -> 
                         let _ = socket.write_all(&raw).await;
                         tokio::time::sleep(Duration::from_secs(30)).await;
                     }
+                    Reply::Trickle(head, interval) => {
+                        if socket.write_all(&head).await.is_err() {
+                            return;
+                        }
+                        loop {
+                            tokio::time::sleep(interval).await;
+                            if socket.write_all(b"x").await.is_err() {
+                                return;
+                            }
+                        }
+                    }
                 }
             });
         }
@@ -210,6 +223,8 @@ impl Lookup for FakeLookup {
     }
 }
 
+const TOTAL_TIMEOUT: Duration = Duration::from_millis(1500);
+
 fn fetcher(allow: &str) -> Fetcher {
     let lookup = FakeLookup(HashMap::from([
         ("internal.test", vec![ip("10.1.2.3")]),
@@ -221,6 +236,7 @@ fn fetcher(allow: &str) -> Fetcher {
         &FetchSettings {
             connect_timeout: Duration::from_secs(2),
             read_timeout: Duration::from_millis(300),
+            total_timeout: TOTAL_TIMEOUT,
         },
         Arc::new(lookup),
     )
@@ -260,6 +276,16 @@ fn image_server() -> impl Fn(&str, u16) -> Reply + Send + Sync + 'static {
             "/empty" => respond("200 OK", &[], b""),
             "/stall-body" => Reply::Stall(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nabc".to_vec()),
             "/stall-head" => Reply::Stall(Vec::new()),
+            // Each byte comes well within the read timeout.
+            "/trickle" => Reply::Trickle(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n".to_vec(),
+                Duration::from_millis(100),
+            ),
+            // A redirect to the trickle, so the limit covers every hop.
+            "/to-trickle" => redirect("/trickle"),
+            "/300" => respond("300 Multiple Choices", &[("Location", "/img.png")], b""),
+            "/304" => respond("304 Not Modified", &[], b""),
+            "/408" => respond("408 Request Timeout", &[], b""),
             "/404" => respond("404 Not Found", &[], b"no"),
             "/403" => respond("403 Forbidden", &[], b"no"),
             "/429" => respond("429 Too Many Requests", &[], b"later"),
@@ -397,6 +423,26 @@ async fn timeouts_are_retryable() {
 }
 
 #[tokio::test]
+async fn a_trickling_remote_is_cut_off_at_the_total_timeout() {
+    let server = serve(image_server()).await;
+    let f = fetcher("127.0.0.0/8");
+    for path in ["/trickle", "/to-trickle"] {
+        let started = std::time::Instant::now();
+        let result = f.fetch(&server.url(path), 1_000_000).await;
+        let took = started.elapsed();
+        match &result {
+            Err(ComputeError::FetchFailed { message, .. }) => {
+                assert!(message.contains("longer than"), "{path}: {message}")
+            }
+            other => panic!("{path}: expected fetch_failed, got {other:?}"),
+        }
+        assert_failed(result, true);
+        assert!(took >= TOTAL_TIMEOUT, "{path} stopped early, after {took:?}");
+        assert!(took < TOTAL_TIMEOUT + Duration::from_secs(1), "{path} took {took:?}");
+    }
+}
+
+#[tokio::test]
 async fn connection_failures_are_retryable() {
     // Bind and drop, so nothing listens on the port.
     let port = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
@@ -410,6 +456,10 @@ async fn remote_errors_are_classified() {
     let f = fetcher("127.0.0.0/8");
     assert_failed(f.fetch(&server.url("/404"), 1000).await, false);
     assert_failed(f.fetch(&server.url("/403"), 1000).await, false);
+    // A 3xx that is not a redirect would come back the same.
+    assert_failed(f.fetch(&server.url("/300"), 1000).await, false);
+    assert_failed(f.fetch(&server.url("/304"), 1000).await, false);
+    assert_failed(f.fetch(&server.url("/408"), 1000).await, true);
     assert_failed(f.fetch(&server.url("/429"), 1000).await, true);
     assert_failed(f.fetch(&server.url("/500"), 1000).await, true);
     assert_failed(f.fetch(&server.url("/503"), 1000).await, true);

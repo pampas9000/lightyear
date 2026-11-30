@@ -14,6 +14,9 @@
 //!   checked like the first.
 //! - The body is counted while it is read and abandoned past the size limit;
 //!   `Content-Length` is only used to refuse early.
+//! - The whole fetch, redirects and body included, has a time limit
+//!   ([`FetchSettings::total_timeout`]) on top of the per-read timeout, so a
+//!   remote that trickles bytes cannot hold a worker for long.
 //!
 //! The worker's own object storage client is a separate client and is not
 //! subject to any of this.
@@ -243,6 +246,8 @@ pub struct FetchSettings {
     pub connect_timeout: Duration,
     /// Longest wait for any read: the response head or the next body chunk.
     pub read_timeout: Duration,
+    /// Longest time for the whole fetch, redirects and body included.
+    pub total_timeout: Duration,
 }
 
 /// A fetched body and its media type.
@@ -255,6 +260,7 @@ pub struct Fetched {
 pub struct Fetcher {
     client: reqwest::Client,
     policy: Arc<FetchPolicy>,
+    total_timeout: Duration,
 }
 
 impl Fetcher {
@@ -281,12 +287,29 @@ impl Fetcher {
             .read_timeout(settings.read_timeout)
             .build()
             .map_err(|e| format!("build the fetch client: {e}"))?;
-        Ok(Self { client, policy })
+        Ok(Self {
+            client,
+            policy,
+            total_timeout: settings.total_timeout,
+        })
     }
 
     /// Fetches `url`, following up to [`MAX_REDIRECTS`] redirects, and
-    /// refuses a body larger than `max_bytes`.
+    /// refuses a body larger than `max_bytes`. Gives up, retryably, once the
+    /// whole fetch has taken `total_timeout`.
     pub async fn fetch(&self, url: &str, max_bytes: u64) -> Result<Fetched, ComputeError> {
+        let limit = self.total_timeout;
+        tokio::time::timeout(limit, self.fetch_unbounded(url, max_bytes))
+            .await
+            .unwrap_or_else(|_| {
+                Err(failed(
+                    format!("timed out: the download took longer than {limit:?}"),
+                    true,
+                ))
+            })
+    }
+
+    async fn fetch_unbounded(&self, url: &str, max_bytes: u64) -> Result<Fetched, ComputeError> {
         let mut url = Url::parse(url).map_err(|e| rejected(format!("invalid URL: {e}")))?;
         for hop in 0..=MAX_REDIRECTS {
             self.check(&url)?;
@@ -309,8 +332,10 @@ impl Fetcher {
                 continue;
             }
             if !status.is_success() {
-                // Client errors repeat on every attempt; a few say "later".
-                let retryable = !status.is_client_error() || matches!(status.as_u16(), 408 | 429);
+                // Server errors may pass and 408/429 say "later"; anything
+                // else (client errors, a 3xx that is not a redirect, such as
+                // 300 or 304) repeats on every attempt.
+                let retryable = status.is_server_error() || matches!(status.as_u16(), 408 | 429);
                 return Err(failed(format!("remote returned {status}"), retryable));
             }
             return read_body(response, max_bytes).await;

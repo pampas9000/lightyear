@@ -61,6 +61,7 @@ async fn run() -> Result<()> {
         &fetch::FetchSettings {
             connect_timeout: std::time::Duration::from_secs(config.fetch_connect_timeout_secs),
             read_timeout: std::time::Duration::from_secs(config.fetch_read_timeout_secs),
+            total_timeout: std::time::Duration::from_secs(config.fetch_total_timeout_secs),
         },
     )
     .map_err(|e| anyhow::anyhow!("{e}"))?;

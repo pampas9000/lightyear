@@ -100,7 +100,7 @@ Redis 只负责投递；执行所有权、超时与重试都由数据库决定�
 - 只允许 `http` / `https`，不使用代理环境变量，不发送凭据与 `Referer`。
 - 连接前检查每个地址，域名在 resolver 里解析后检查，IP 字面量直接检查；只放行全局可路由的公网单播地址，以及 `WORKER_FETCH_ALLOW_CIDRS` 里的网段。连接只用检查过的地址，所以 DNS rebinding 无效。
 - 重定向最多 3 跳，每跳同样检查。
-- 大小上限为 `WORKER_MAX_SOURCE_BYTES`，按实际读到的字节计算（不信任 `Content-Length`）；连接与读取各有超时（`WORKER_FETCH_CONNECT_TIMEOUT_SECS`、`WORKER_FETCH_READ_TIMEOUT_SECS`）；抓取期间照常检查取消。
+- 大小上限为 `WORKER_MAX_SOURCE_BYTES`，按实际读到的字节计算（不信任 `Content-Length`）；连接与读取各有超时（`WORKER_FETCH_CONNECT_TIMEOUT_SECS`、`WORKER_FETCH_READ_TIMEOUT_SECS`），整次抓取（含重定向与读取）另有总时限 `WORKER_FETCH_TOTAL_TIMEOUT_SECS`（默认 120 秒），源站逐字节慢慢发也占不住 worker；抓取期间照常检查取消。
 - 错误消息不包含 URL 本身，预签名 URL 的签名不会写进结果。
 
 ### 错误码
@@ -113,7 +113,7 @@ Redis 只负责投递；执行所有权、超时与重试都由数据库决定�
 | `processing_failed` | 否 | libvips/cjxl 在受支持的请求上失败 |
 | `storage_failed` | 是 | 对象存储读写失败 |
 | `url_rejected` | 否 | 源 URL 被拒绝：协议不是 http/https、地址不是公网地址（含重定向目标）、重定向超过 3 次、文件超过源文件大小上限 |
-| `fetch_failed` | 视情况 | 下载源 URL 失败：超时、连接失败、5xx、408、429 可重试；其他 4xx 与空响应不可重试 |
+| `fetch_failed` | 视情况 | 下载源 URL 失败：超时（含超过总时限）、连接失败、5xx、408、429 可重试；其他状态码（其余 4xx，以及 300、304 等不是重定向的 3xx）、缺 `Location` 的重定向与空响应不可重试 |
 | `worker_shutdown` | 是 | worker 收到 SIGTERM/SIGINT 后，job 没能在宽限期（`WORKER_SHUTDOWN_GRACE_SECS`，默认 30 秒）内完成，计算被中止 |
 | `internal_error` | 否 | 其他错误 |
 
