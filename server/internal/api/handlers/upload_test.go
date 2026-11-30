@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -146,5 +147,22 @@ func TestUploadEndpointsUseEnvelope(t *testing.T) {
 	res := call(http.MethodPost, "/api/upload/multipart/"+str(ab.Data["upload_id"])+"/abort", `{"key":"`+str(ab.Data["key"])+`"}`)
 	if res.Data != nil || string(res.Details) != "null" {
 		t.Fatalf("abort: data %v details %s", res.Data, res.Details)
+	}
+
+	// A size over the upload limit is a parameter error, not a panic.
+	for _, size := range []int64{upload.DefaultMaxSize + 1, math.MaxInt64} {
+		req := httptest.NewRequest(http.MethodPost, "/api/upload/init", strings.NewReader(fmt.Sprintf(`{"filename":"d.png","size":%d}`, size)))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Test-User", owner)
+		res, err := app.Test(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var env envelope
+		_ = json.NewDecoder(res.Body).Decode(&env)
+		res.Body.Close()
+		if res.StatusCode != http.StatusBadRequest || env.Code != "error.param.invalid" {
+			t.Errorf("size %d: %d %s", size, res.StatusCode, env.Code)
+		}
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -38,10 +39,16 @@ const (
 	URLExpiry = lifecycle.UploadURLExpiry
 	// uploadWindow is how long an unfinished upload is kept before cleanup.
 	uploadWindow = 24 * time.Hour
+	// DefaultMaxSize is the largest upload accepted unless WithMaxSize says
+	// otherwise: 200 MiB, the worker's download limit (config sets
+	// MAX_UPLOAD_BYTES to the same default). It keeps a multipart upload to
+	// 40 parts.
+	DefaultMaxSize int64 = 200 << 20
 )
 
 var (
 	ErrInvalidSize     = errors.New("size must be positive")
+	ErrTooLarge        = errors.New("size exceeds the upload limit")
 	ErrInvalidHash     = errors.New("hash must be a hex SHA-256")
 	ErrInvalidPart     = fmt.Errorf("part number must be between 1 and %d", MaxParts)
 	ErrNotFound        = errors.New("upload not found")
@@ -55,7 +62,12 @@ var (
 // PartSize mirrors the default chunking of @uppy/aws-s3, so the part URLs
 // signed at init match the parts the browser cuts.
 func PartSize(size int64) int64 {
-	return max(minPartSize, (size+MaxParts-1)/MaxParts)
+	return max(minPartSize, ceilDiv(size, MaxParts))
+}
+
+// ceilDiv is a/b rounded up for a, b > 0, without overflowing near MaxInt64.
+func ceilDiv(a, b int64) int64 {
+	return (a-1)/b + 1
 }
 
 type Service struct {
@@ -64,7 +76,17 @@ type Service struct {
 	bucket  string
 	files   *lifecycle.Service
 	quotas  *usage.Quotas
+	maxSize int64
 	now     func() time.Time
+}
+
+// WithMaxSize sets the largest size Init accepts, in bytes. n <= 0 keeps
+// DefaultMaxSize.
+func (s *Service) WithMaxSize(n int64) *Service {
+	if n > 0 {
+		s.maxSize = n
+	}
+	return s
 }
 
 // WithQuotas makes Init check the storage quota. Without it nothing is checked.
@@ -76,7 +98,7 @@ func (s *Service) WithQuotas(q *usage.Quotas) *Service {
 // NewService builds the upload service. files sets expires_at as an upload
 // completes (its retention) and deletes aborted uploads.
 func NewService(db *gorm.DB, storage *storage.S3Service, bucket string, files *lifecycle.Service) *Service {
-	return &Service{db: db, storage: storage, bucket: bucket, files: files, now: time.Now}
+	return &Service{db: db, storage: storage, bucket: bucket, files: files, maxSize: DefaultMaxSize, now: time.Now}
 }
 
 type InitInput struct {
@@ -102,9 +124,15 @@ type InitResult struct {
 
 // Init registers a file in UPLOADING state with its draft and signs the
 // upload. A hash matching one of the owner's uploaded files reuses that file.
+// The quota check and the UPLOADING row share one transaction under the
+// owner's quota lock; the store is called only after it commits, and a file
+// whose signing fails is deleted again.
 func (s *Service) Init(ctx context.Context, owner uuid.UUID, in InitInput) (*InitResult, error) {
 	if in.Size <= 0 {
 		return nil, ErrInvalidSize
+	}
+	if in.Size > s.maxSize {
+		return nil, fmt.Errorf("%w: at most %d bytes", ErrTooLarge, s.maxSize)
 	}
 	var checksum string
 	if in.Hash != "" {
@@ -131,69 +159,91 @@ func (s *Service) Init(ctx context.Context, owner uuid.UUID, in InitInput) (*Ini
 		}
 	}
 
-	// A fast upload stores nothing new; a new upload counts its declared size
-	// from now on (see usage.StorageUsed).
-	if err := s.quotas.CheckUpload(ctx, owner, in.Size); err != nil {
-		return nil, err
-	}
-
 	key := fmt.Sprintf("uploads/%s/%s%s", owner, uuid.New(), filepath.Ext(in.Filename))
 	contentType := in.ContentType
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}
-
-	// Signing is local; only multipart needs a round trip to the store.
-	res := &InitResult{URLExpiresAt: s.now().Add(URLExpiry)}
-	if in.Size > MultipartThreshold {
-		uploadID, err := s.storage.CreateMultipartUpload(ctx, s.bucket, key, contentType)
-		if err != nil {
-			return nil, fmt.Errorf("create multipart upload: %w", err)
-		}
-		res.UploadID = uploadID
-		res.PartSize = PartSize(in.Size)
-		res.PartURLs = make([]string, (in.Size+res.PartSize-1)/res.PartSize)
-		for i := range res.PartURLs {
-			res.PartURLs[i], err = s.storage.SignPart(ctx, s.bucket, key, uploadID, int32(i+1), URLExpiry)
-			if err != nil {
-				_ = s.storage.AbortMultipartUpload(ctx, s.bucket, key, uploadID)
-				return nil, fmt.Errorf("sign part: %w", err)
-			}
-		}
-	} else {
-		url, err := s.storage.PresignPutObject(ctx, s.bucket, key, contentType, checksum, URLExpiry)
-		if err != nil {
-			return nil, fmt.Errorf("sign upload: %w", err)
-		}
-		res.URL = url
-	}
-
 	expiresAt := s.now().Add(uploadWindow)
-	res.File = models.File{
+	res := &InitResult{File: models.File{
 		OwnerID:         owner,
 		Name:            in.Filename,
 		Path:            key,
 		MimeType:        contentType,
 		Size:            in.Size,
 		Status:          models.FileUploading,
-		UploadID:        res.UploadID,
 		UploadExpiresAt: &expiresAt,
 		Hash:            in.Hash,
-	}
+	}}
+
+	// A fast upload stores nothing new; a new upload counts its declared size
+	// from the moment its row is written (see usage.StorageUsed).
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.quotas.CheckUpload(tx, owner, in.Size); err != nil {
+			return err
+		}
 		if err := tx.Create(&res.File).Error; err != nil {
 			return err
 		}
 		return tx.Create(&models.DraftFile{FileID: res.File.ID, OwnerID: owner}).Error
 	})
+	if errors.Is(err, usage.ErrQuotaExceeded) {
+		return nil, err
+	}
 	if err != nil {
-		// Compensate by aborting the multipart upload so it does not leak.
-		if res.UploadID != "" {
-			_ = s.storage.AbortMultipartUpload(ctx, s.bucket, key, res.UploadID)
-		}
 		return nil, fmt.Errorf("create file and draft: %w", err)
 	}
+
+	if err := s.sign(ctx, res, contentType, checksum); err != nil {
+		s.discard(ctx, &res.File)
+		return nil, err
+	}
 	return res, nil
+}
+
+// sign starts the upload of res.File in the store and signs its URLs.
+// Signing is local; only multipart needs a round trip to the store.
+func (s *Service) sign(ctx context.Context, res *InitResult, contentType, checksum string) error {
+	file := &res.File
+	res.URLExpiresAt = s.now().Add(URLExpiry)
+	if file.Size <= MultipartThreshold {
+		url, err := s.storage.PresignPutObject(ctx, s.bucket, file.Path, contentType, checksum, URLExpiry)
+		if err != nil {
+			return fmt.Errorf("sign upload: %w", err)
+		}
+		res.URL = url
+		return nil
+	}
+	uploadID, err := s.storage.CreateMultipartUpload(ctx, s.bucket, file.Path, contentType)
+	if err != nil {
+		return fmt.Errorf("create multipart upload: %w", err)
+	}
+	// Recorded first, so deleting the file aborts the multipart upload.
+	if err := s.db.WithContext(ctx).Model(file).Update("upload_id", uploadID).Error; err != nil {
+		_ = s.storage.AbortMultipartUpload(context.WithoutCancel(ctx), s.bucket, file.Path, uploadID)
+		return fmt.Errorf("record multipart upload: %w", err)
+	}
+	file.UploadID, res.UploadID = uploadID, uploadID
+	res.PartSize = PartSize(file.Size)
+	res.PartURLs = make([]string, ceilDiv(file.Size, res.PartSize))
+	for i := range res.PartURLs {
+		res.PartURLs[i], err = s.storage.SignPart(ctx, s.bucket, file.Path, uploadID, int32(i+1), URLExpiry)
+		if err != nil {
+			return fmt.Errorf("sign part: %w", err)
+		}
+	}
+	return nil
+}
+
+// discard deletes a file whose upload could not be signed, so it stops
+// counting against the quota at once. Deleting it aborts its multipart
+// upload, if one was recorded.
+func (s *Service) discard(ctx context.Context, file *models.File) {
+	ctx = context.WithoutCancel(ctx)
+	if _, err := s.files.DeleteFile(ctx, file.OwnerID, file.ID); err != nil {
+		// The cleanup sweep removes it once its upload window ends.
+		slog.ErrorContext(ctx, "delete unsigned upload", "file_id", file.ID, "error", err)
+	}
 }
 
 // FileByID returns one of the owner's files.

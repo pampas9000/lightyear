@@ -36,6 +36,21 @@ func TestLoadQuotaAndRateLimit(t *testing.T) {
 	}
 }
 
+// MAX_UPLOAD_BYTES defaults to 200 MiB; 0 and invalid values do too, since
+// the limit bounds the work of one upload init.
+func TestLoadMaxUploadBytes(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for raw, want := range map[string]int64{"": DefaultMaxUploadBytes, "0": DefaultMaxUploadBytes, "-1": DefaultMaxUploadBytes, "x": DefaultMaxUploadBytes, "1048576": 1 << 20} {
+		t.Setenv("MAX_UPLOAD_BYTES", raw)
+		if got := Load().MaxUploadBytes; got != want {
+			t.Errorf("MAX_UPLOAD_BYTES=%q: %d, want %d", raw, got, want)
+		}
+	}
+	if DefaultMaxUploadBytes != 200<<20 {
+		t.Fatalf("default = %d, want 200 MiB", DefaultMaxUploadBytes)
+	}
+}
+
 // The orchestrator and the API refuse to start without a bucket and
 // credentials; the error names what is missing.
 func TestS3ConfigValidate(t *testing.T) {

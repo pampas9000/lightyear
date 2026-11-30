@@ -1,7 +1,6 @@
 package usage
 
 import (
-	"context"
 	"errors"
 	"time"
 
@@ -98,22 +97,28 @@ func (q *Quotas) CheckWork(tx *gorm.DB, owner uuid.UUID, requested int64) error 
 	return nil
 }
 
-// CheckUpload rejects an upload of size bytes that would take the owner's
-// stored files past the storage quota.
-func (q *Quotas) CheckUpload(ctx context.Context, owner uuid.UUID, size int64) error {
+// CheckUpload is called in the transaction that writes an upload's
+// UPLOADING row, before the row is written. It takes the owner's quota lock
+// (as CheckWork does) and rejects an upload of size bytes that would take
+// the owner's stored files past the storage quota. The lock is held until tx
+// ends, so a concurrent upload sees this one's row once it gets the lock.
+func (q *Quotas) CheckUpload(tx *gorm.DB, owner uuid.UUID, size int64) error {
 	if q == nil {
 		return nil
 	}
-	db := q.db.WithContext(ctx)
-	l, err := q.LimitsFor(db, owner)
+	l, err := q.LimitsFor(tx, owner)
 	if err != nil || l.StorageBytes == 0 {
 		return err
 	}
-	stored, err := StorageUsed(db, owner)
+	if err := lockOwner(tx, owner); err != nil {
+		return err
+	}
+	stored, err := StorageUsed(tx, owner)
 	if err != nil {
 		return err
 	}
-	if stored+size > l.StorageBytes {
+	// Written so that a huge size cannot overflow past the check.
+	if size > l.StorageBytes-stored {
 		return reject(owner, &QuotaError{Quota: QuotaStorage, Limit: l.StorageBytes, Used: stored, Requested: size})
 	}
 	return nil

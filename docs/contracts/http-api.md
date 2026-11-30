@@ -259,7 +259,7 @@ orchestrator 每 10 分钟运行一次清理：
 `0` 表示不限。`users` 表上的 `monthly_unit_quota`、`storage_quota_bytes` 可按用户覆盖（`NULL` 用全局默认，暂无界面）。
 
 - **每月处理量**：本月已结算的单位，加上所有未结束 job 预占的单位，再加上这次请求要预占的单位，超过上限就拒绝。预占按 job 估算：按体积目标搜索的 job 预占 7 个单位（JXL 是 9 个），其余 1 个；全部复用已有产物的任务不预占，因此不会被拒绝。job 完成后按实际轮数结算，预占随之释放。同一用户的配额检查串行执行，并发提交不会一起越过上限。
-- **存储**：已上传完成（`UPLOADED`）的文件大小，加上上传中（`UPLOADING`）文件申报的大小。上传 `init` 按"已用 + 本次申报大小 > 上限"拒绝；秒传不占新空间，不检查。存储是软限制：任务的产物可能让用量略超上限，超过后再上传或创建任务都会被拒绝，直到删除文件或文件过期。
+- **存储**：已上传完成（`UPLOADED`）的文件大小，加上上传中（`UPLOADING`）文件申报的大小。上传 `init` 按"已用 + 本次申报大小 > 上限"拒绝，检查和写入上传中的文件在同一事务里、与任务的配额检查共用同一把按用户的锁，所以并发 `init` 不会一起越过上限；秒传不占新空间，不检查。存储是软限制：任务的产物可能让用量略超上限，超过后再上传或创建任务都会被拒绝，直到删除文件或文件过期。
 - 已经接受的任务总会跑完，配额只在入口检查。
 
 超出时返回 `403`：
@@ -323,13 +323,13 @@ orchestrator 每 10 分钟运行一次清理：
 
 这些接口与其他 `/api` 一样返回[响应封装](#响应封装)，字段为 `snake_case`；控制台自己把 `data` 转成 Uppy 需要的形状。
 
-`init` 的 `hash` 是十六进制 SHA-256，可省略。`data` 有三种：
+`init` 的 `size` 是 1 到 `MAX_UPLOAD_BYTES`（默认 200 MiB，即 209715200 字节）之间的字节数：不是正数时返回 `400 error.param.invalid`（`details` 为 `{field: "size", reason: "must be positive"}`），超过上限时同样返回 `400 error.param.invalid`（`reason: "too large"`，`message` 写明上限）。`hash` 是十六进制 SHA-256，可省略。`data` 有三种：
 
 - 命中本人已上传的同 `hash` 文件：`{file_id, key, fast_upload: true}`，无需上传。
 - `size` 不超过 10 MB：`{file_id, key, url}`。向 `url` 单次 `PUT` 文件内容；`hash` 已签进 URL，内容不符时存储拒绝写入。
-- 更大的文件：`{file_id, key, upload_id, part_urls}`。分片大小为 `max(5 MiB, ceil(size / 10000))`，`part_urls[i]` 对应第 `i + 1` 片。
+- 更大的文件：`{file_id, key, upload_id, part_urls}`。分片大小为 `max(5 MiB, ceil(size / 10000))`，`part_urls[i]` 对应第 `i + 1` 片；默认上限下最多 40 片。
 
-除秒传外，`size` 加上已占用的存储超过配额时返回 `403 error.quota.exceeded`，见[用量与配额](#用量与配额)。
+除秒传外，`size` 加上已占用的存储超过配额时返回 `403 error.quota.exceeded`，见[用量与配额](#用量与配额)。存储签名或创建分片上传失败时返回 `500`，这次登记的文件随即删除，不占配额。
 
 ## 文件、草稿与 Job
 
@@ -402,7 +402,7 @@ Key 在 Web 控制台的「API Keys」页面创建（[§API Key 管理](#api-key
 { "filename": "a.jpg", "content_type": "image/jpeg", "size": 245760, "sha256": "9f86d0…" }
 ```
 
-- `filename`、`size`（正整数）必填；`content_type` 省略时为 `application/octet-stream`；`sha256` 为可选的十六进制 SHA-256。
+- `filename`、`size` 必填。`size` 是 1 到 `MAX_UPLOAD_BYTES`（默认 200 MiB，即 209715200 字节）之间的字节数，否则返回 `400 error.param.invalid`，`details` 为 `{field: "size", reason: "must be positive"}` 或 `{field: "size", reason: "too large"}`（`message` 写明上限）；`content_type` 省略时为 `application/octet-stream`；`sha256` 为可选的十六进制 SHA-256。
 - 响应 `Upload`：
 
 ```json

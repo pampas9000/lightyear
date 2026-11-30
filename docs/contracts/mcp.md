@@ -55,7 +55,7 @@ Authorization: Bearer ly_…
 | 参数 | 说明 |
 | :--- | :--- |
 | `filename` | 必填，1–255 字符，决定产物文件名 |
-| `size` | 必填，字节数，≥ 1 |
+| `size` | 必填，字节数，1 到 `MAX_UPLOAD_BYTES`（默认 200 MiB，即 209715200 字节）；超过上限返回 `error.param.invalid`，`details` 为 `{field: "size", reason: "too large"}` |
 | `content_type` | 可选，默认 `application/octet-stream` |
 | `sha256` | 可选，64 位十六进制；提供时存储校验上传内容，并可命中秒传 |
 
@@ -110,7 +110,7 @@ MCP 没有 `complete` 这一步：`submit_task` 遇到仍是 `UPLOADING` 的文�
 | `code` | 情形 | `details` |
 | :--- | :--- | :--- |
 | `error.body.invalid` | 参数不符合 `inputSchema`（包括 `ImageOptions` 的取值范围） | `reason`：校验器给出的原因 |
-| `error.param.invalid` | 参数合法但语义不成立：`png` 带 `target`、文件不存在或不属于你、URL 不允许、上传未完成、超过 job 数上限等 | 视情形，如 `field`、`reason` |
+| `error.param.invalid` | 参数合法但语义不成立：`png` 带 `target`、文件不存在或不属于你、URL 不允许、上传未完成、上传大小超过上限、超过 job 数上限等 | 视情形，如 `field`、`reason` |
 | `error.auth.insufficient_scope` | key 缺少工具所需的 scope | `required_scope` |
 | `error.quota.exceeded` | 存储或每月处理单位不足 | `quota`、`limit`、`used`、`reserved`、`requested` |
 | `error.rate_limit.exceeded` | 写请求令牌用完 | `retry_after`：建议等待的秒数（`/v1` 用 `Retry-After` 头表达） |

@@ -2,6 +2,7 @@ package usage
 
 import (
 	"errors"
+	"math"
 	"sync"
 	"testing"
 	"time"
@@ -117,7 +118,7 @@ func TestCheckWorkCountsSettledAndReservedUnits(t *testing.T) {
 	owner := addUser(t, db, ptr[int64](10), nil)
 	addUsage(t, db, owner, models.UsageProcess, 3, now.Add(-time.Hour))
 	addUsage(t, db, owner, models.UsageProcess, 500, time.Date(2026, 10, 31, 23, 0, 0, 0, time.UTC)) // last month
-	addJob(t, db, owner, models.JobProcessing, fixed, nil)                                          // reserves 1
+	addJob(t, db, owner, models.JobProcessing, fixed, nil)                                           // reserves 1
 
 	// 3 settled + 1 reserved + 1 requested fits under 10.
 	addJob(t, db, owner, models.JobPending, fixed, nil)
@@ -201,13 +202,17 @@ func TestStorageQuota(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := q.CheckUpload(t.Context(), owner, 100); err != nil {
+	if err := q.CheckUpload(db, owner, 100); err != nil {
 		t.Fatalf("900 + 100 of 1000 must fit: %v", err)
 	}
-	err := q.CheckUpload(t.Context(), owner, 101)
+	err := q.CheckUpload(db, owner, 101)
 	var qe *QuotaError
 	if !errors.As(err, &qe) || qe.Quota != QuotaStorage || qe.Used != 900 || qe.Requested != 101 {
 		t.Fatalf("want a storage quota error, got %v", err)
+	}
+	// stored + size would overflow to a negative number and pass.
+	if err := q.CheckUpload(db, owner, math.MaxInt64); !errors.Is(err, ErrQuotaExceeded) {
+		t.Fatalf("size MaxInt64 must exceed the quota, got %v", err)
 	}
 	// Work is refused only once storage is full.
 	if err := q.CheckWork(db, owner, 1); err != nil {

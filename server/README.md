@@ -56,3 +56,4 @@ Loaded with koanf from defaults, `server/.env` (falls back to `.env`) and enviro
 | `S3_REGION` | `auto` | |
 | `GOOGLE_CLIENT_ID` / `_SECRET` / `_CALLBACK_URL` | — | Google OIDC (enabled when set) |
 | `GITHUB_CLIENT_ID` / `_SECRET` / `_CALLBACK_URL` | — | GitHub OAuth (enabled when set) |
+| `MAX_UPLOAD_BYTES` | `209715200` (200 MiB) | Largest size an upload `init` may declare (matches the worker's `WORKER_MAX_SOURCE_BYTES`); larger ones get `400 error.param.invalid`. `0` or an invalid value means the default |

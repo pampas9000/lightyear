@@ -98,6 +98,8 @@ func UploadError(err error) *Error {
 		return quotaError(err)
 	case errors.Is(err, upload.ErrInvalidSize):
 		return newError(fiber.StatusBadRequest, response.CodeParamInvalid, err.Error(), response.ValidationDetail{Field: "size", Reason: "must be positive"})
+	case errors.Is(err, upload.ErrTooLarge):
+		return newError(fiber.StatusBadRequest, response.CodeParamInvalid, err.Error(), response.ValidationDetail{Field: "size", Reason: "too large"})
 	case errors.Is(err, upload.ErrInvalidHash):
 		return newError(fiber.StatusBadRequest, response.CodeParamInvalid, "sha256 must be a hex SHA-256.", response.ValidationDetail{Field: "sha256", Reason: "must be 64 hex characters"})
 	case errors.Is(err, upload.ErrInvalidPart):

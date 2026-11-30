@@ -29,6 +29,8 @@ type Config struct {
 	Dispatch    DispatchConfig
 	Quota       QuotaConfig
 	RateLimit   RateLimitConfig
+	// MaxUploadBytes is the largest file an upload may declare.
+	MaxUploadBytes int64 `koanf:"MAX_UPLOAD_BYTES"`
 }
 
 // QuotaConfig is the global per-user quota; 0 is unlimited. Users can be
@@ -202,6 +204,11 @@ func Load() Config {
 		PerMinute: int(nonNegative(k, "RATE_LIMIT_WRITE_PER_MINUTE", DefaultRateLimitPerMinute)),
 		Burst:     int(nonNegative(k, "RATE_LIMIT_WRITE_BURST", DefaultRateLimitBurst)),
 	}
+	// Unlike the quotas, 0 is not "unlimited": the limit bounds the work one
+	// init does, so it falls back to the default too.
+	if cfg.MaxUploadBytes = nonNegative(k, "MAX_UPLOAD_BYTES", DefaultMaxUploadBytes); cfg.MaxUploadBytes == 0 {
+		cfg.MaxUploadBytes = DefaultMaxUploadBytes
+	}
 
 	return cfg
 }
@@ -230,6 +237,9 @@ const (
 	DefaultMonthlyUnits       int64 = 10_000
 	DefaultRateLimitPerMinute int64 = 60
 	DefaultRateLimitBurst     int64 = 30
+	// DefaultMaxUploadBytes matches the worker's download limit
+	// (WORKER_MAX_SOURCE_BYTES) and upload.DefaultMaxSize.
+	DefaultMaxUploadBytes int64 = 200 << 20 // 200 MiB
 )
 
 // nonNegative reads a non-negative integer like retentionDays: unset, empty

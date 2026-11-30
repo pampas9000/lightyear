@@ -3,7 +3,9 @@ package v1
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -444,6 +446,13 @@ func TestUploads(t *testing.T) {
 	for _, bad := range []string{`{"filename":"a.png","size":0}`, `{"filename":"a.png","size":1,"sha256":"xyz"}`, `{"size":1}`, `{"filename":"a.png","size":1,"type":"image/png"}`} {
 		if res, _ := e.do(http.MethodPost, "/v1/uploads", key, bad); res.StatusCode != http.StatusBadRequest {
 			t.Errorf("%s: %d", bad, res.StatusCode)
+		}
+	}
+	// Sizes over the upload limit, MaxInt64 included, are a parameter error.
+	for _, size := range []int64{upload.DefaultMaxSize + 1, math.MaxInt64} {
+		res, body := e.do(http.MethodPost, "/v1/uploads", key, fmt.Sprintf(`{"filename":"a.png","size":%d}`, size))
+		if res.StatusCode != http.StatusBadRequest || body.Code != "error.param.invalid" {
+			t.Errorf("size %d: %d %s", size, res.StatusCode, body.Code)
 		}
 	}
 	// Another owner's file is invisible.

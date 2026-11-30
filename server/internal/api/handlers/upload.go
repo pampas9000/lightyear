@@ -49,6 +49,8 @@ func respondUploadError(c fiber.Ctx, err error, action string) error {
 		return response.RespondQuotaExceeded(c, err)
 	case errors.Is(err, upload.ErrInvalidSize):
 		return response.RespondErrorWithDetails(c, fiber.StatusBadRequest, response.CodeParamInvalid, err.Error(), response.ValidationDetail{Field: "size", Reason: "must be positive"})
+	case errors.Is(err, upload.ErrTooLarge):
+		return response.RespondErrorWithDetails(c, fiber.StatusBadRequest, response.CodeParamInvalid, err.Error(), response.ValidationDetail{Field: "size", Reason: "too large"})
 	case errors.Is(err, upload.ErrInvalidHash):
 		return response.RespondError(c, fiber.StatusBadRequest, response.CodeParamInvalid, err.Error())
 	case errors.Is(err, upload.ErrInvalidPart):

@@ -64,7 +64,7 @@ func NewRouter(db *gorm.DB, kv *redis.Client, cfg config.Config, s3Storage *stor
 	limiter := ratelimit.New(kv, "rl:v1:write:", cfg.RateLimit.PerMinute, cfg.RateLimit.Burst)
 	tasks := task.NewService(db, kv).WithQuotas(quotas)
 	files := lifecycle.NewService(db, s3Storage, cfg.S3.Bucket, RetentionPolicy(cfg))
-	uploads := upload.NewService(db, s3Storage, cfg.S3.Bucket, files).WithQuotas(quotas)
+	uploads := upload.NewService(db, s3Storage, cfg.S3.Bucket, files).WithQuotas(quotas).WithMaxSize(cfg.MaxUploadBytes)
 	keys := apikey.NewService(db)
 	sign := func(ctx context.Context, path, filename string, ttl time.Duration) (string, error) {
 		return s3Storage.GetPresignedURL(ctx, cfg.S3.Bucket, path, filename, false, ttl)
