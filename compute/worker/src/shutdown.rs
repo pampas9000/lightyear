@@ -45,6 +45,11 @@ impl Shutdown {
         self.signals(1).await;
     }
 
+    /// Resolves at the second signal: stop waiting on anything at once.
+    pub async fn forced(&mut self) {
+        self.signals(2).await;
+    }
+
     /// Resolves `grace` after shutdown was requested, or at a second signal.
     pub async fn grace_expired(mut self, grace: Duration) {
         self.wait().await;

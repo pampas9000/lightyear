@@ -10,7 +10,7 @@ compute-imageops.workspace = true
 compute-optimize.workspace = true
 anyhow.workspace = true
 tokio.workspace = true
-redis.workspace = true
+redis = { workspace = true, features = ["connection-manager"] }
 uuid.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true

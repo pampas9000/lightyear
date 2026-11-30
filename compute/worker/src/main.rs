@@ -73,7 +73,7 @@ async fn run() -> Result<()> {
     );
     let redis_client = redis::Client::open(config.redis_url.as_str())?;
     // Fail fast at startup if Redis is unreachable.
-    let conn = redis_connection::connect_once(&redis_client)
+    let conn = redis_connection::connect(redis_client)
         .await
         .map_err(|e| anyhow::anyhow!("Failed to connect to Redis on startup: {}", e))?;
     println!("Connected to Redis.");
@@ -94,7 +94,7 @@ async fn run() -> Result<()> {
         .map_err(|e| anyhow::anyhow!("Cannot listen for shutdown signals: {e}"))?;
     let grace = std::time::Duration::from_secs(config.shutdown_grace_secs);
     println!("Shutdown grace period: {grace:?}");
-    worker::Worker::new(redis_client, queue::Queue::new(conn), ctx, shutdown, grace)
+    worker::Worker::new(queue::Queue::new(conn), ctx, shutdown, grace)
         .run()
         .await?;
 

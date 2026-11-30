@@ -1,5 +1,4 @@
-use anyhow::Result;
-use redis::AsyncConnectionConfig;
+use redis::aio::{ConnectionManager, ConnectionManagerConfig};
 use std::time::Duration;
 
 /// Setup budget for establishing a new connection.
@@ -13,47 +12,30 @@ const CONNECTION_SETUP_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// Per-command budget. The crate default is 500 ms, which a blocking
 /// `XREADGROUP` always exceeds and a remote Redis occasionally does too.
+/// Calls the worker must not wait on for long add their own, shorter timeout
+/// (see `worker.rs`).
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Connection parameters shared by the startup probe and the runtime reconnects.
-fn connection_config() -> AsyncConnectionConfig {
-    AsyncConnectionConfig::new()
+/// One reconnection makes the first try plus this many retries, with
+/// exponential backoff (100 ms, doubling, at most `RECONNECT_MAX_DELAY`).
+/// When they all fail, the next command starts a new reconnection, so the
+/// worker keeps trying for as long as it runs; no single call waits on more
+/// than one round.
+const RECONNECT_RETRIES: usize = 4;
+const RECONNECT_MAX_DELAY: Duration = Duration::from_secs(2);
+
+/// Connects to Redis, failing if the first connection cannot be made, so the
+/// worker stops at startup when Redis is unreachable.
+///
+/// The returned manager is cheap to clone, and all clones share one
+/// multiplexed connection. When that connection drops, the next command
+/// fails and the manager reconnects in the background; commands sent while
+/// it reconnects wait for it.
+pub async fn connect(client: redis::Client) -> redis::RedisResult<ConnectionManager> {
+    let config = ConnectionManagerConfig::new()
         .set_connection_timeout(Some(CONNECTION_SETUP_TIMEOUT))
         .set_response_timeout(Some(RESPONSE_TIMEOUT))
-}
-
-/// Attempts to establish a multiplexed asynchronous connection to Redis once.
-/// Used at startup to fail-fast if Redis is unreachable.
-pub async fn connect_once(client: &redis::Client) -> Result<redis::aio::MultiplexedConnection> {
-    let conn = client
-        .get_multiplexed_async_connection_with_config(&connection_config())
-        .await?;
-    Ok(conn)
-}
-
-/// Establishes a multiplexed asynchronous connection with an exponential backoff retry loop.
-/// Capped at a maximum backoff duration of 10 seconds. Used for runtime connection recovery.
-pub async fn connect_with_retry(client: &redis::Client) -> redis::aio::MultiplexedConnection {
-    let mut backoff = Duration::from_secs(1);
-    loop {
-        println!("Connecting to Redis...");
-        match client
-            .get_multiplexed_async_connection_with_config(&connection_config())
-            .await
-        {
-            Ok(conn) => {
-                println!("Connected to Redis successfully.");
-                return conn;
-            }
-            Err(err) => {
-                eprintln!(
-                    "Failed to connect to Redis: {}. Retrying in {:?}...",
-                    err, backoff
-                );
-                tokio::time::sleep(backoff).await;
-                // Exponential backoff capped at 10 seconds
-                backoff = std::cmp::min(backoff * 2, Duration::from_secs(10));
-            }
-        }
-    }
+        .set_number_of_retries(RECONNECT_RETRIES)
+        .set_max_delay(RECONNECT_MAX_DELAY);
+    ConnectionManager::new_with_config(client, config).await
 }

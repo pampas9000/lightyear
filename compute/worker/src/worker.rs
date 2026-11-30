@@ -7,30 +7,45 @@
 //! On shutdown (see `shutdown.rs`) it reads no further dispatches; a running
 //! job gets the grace period to finish and report, and is otherwise stopped
 //! like a cancelled one and reported as `worker_shutdown` (retryable).
+//!
+//! Redis may drop out at any time. The connection reconnects by itself (see
+//! `redis_connection.rs`); every call made while a job runs has a short
+//! timeout so that a dead Redis never holds up a cancel, the end of the grace
+//! period or a second signal. Once no report has reached Redis for a whole
+//! lease the job is abandoned, since the orchestrator has given its attempt
+//! up by then.
 
 use crate::error::ComputeError;
 use crate::job::{self, Context};
 use crate::queue::Queue;
-use crate::redis_connection;
 use crate::shutdown::Shutdown;
 use compute_types::protocol::{Dispatch, JobResult, ResultError, Status, VERSION};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
+use tokio::time::{Instant, MissedTickBehavior};
 
-/// Must stay well under the orchestrator's lease (two minutes).
+/// The orchestrator's lease: an attempt whose worker has not reported for
+/// this long is expired and retried elsewhere.
+const LEASE: Duration = Duration::from_secs(120);
+/// Must stay well under `LEASE`.
 const HEARTBEAT: Duration = Duration::from_secs(20);
 const CANCEL_POLL: Duration = Duration::from_secs(3);
+/// Budget for one Redis call made around a job (heartbeat, cancel check,
+/// report). Far below the connection's own 30-second response timeout, which
+/// has to fit a blocking read from a remote Redis.
+const REDIS_CALL_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long to keep retrying a result publication before giving up; the lease
-/// then expires and the orchestrator schedules another attempt.
+/// then expires and the orchestrator schedules another attempt. A second
+/// shutdown signal gives up at once.
 const PUBLISH_DEADLINE: Duration = Duration::from_secs(90);
+const PUBLISH_RETRY_DELAY: Duration = Duration::from_secs(1);
 /// How long one read waits for a dispatch. Short, because the shutdown flag
 /// is checked between reads: a pending read is never abandoned (see
 /// `shutdown.rs`), so this bounds how long an idle worker takes to stop.
 const READ_BLOCK_MS: usize = 1500;
 
 pub struct Worker {
-    redis: redis::Client,
     queue: Queue,
     ctx: Context,
     consumer: String,
@@ -44,16 +59,13 @@ enum Stop {
     Cancelled,
     /// The shutdown grace period ran out: stop and report `worker_shutdown`.
     Shutdown,
+    /// No report reached Redis for a whole lease: the orchestrator has
+    /// expired the attempt and ignores its result, so stop without reporting.
+    LeaseLost,
 }
 
 impl Worker {
-    pub fn new(
-        redis: redis::Client,
-        queue: Queue,
-        ctx: Context,
-        shutdown: Shutdown,
-        grace: Duration,
-    ) -> Self {
+    pub fn new(queue: Queue, ctx: Context, shutdown: Shutdown, grace: Duration) -> Self {
         let host = std::env::var("HOSTNAME").unwrap_or_else(|_| "unknown".into());
         let consumer = format!(
             "worker-{host}-{}-{}",
@@ -61,7 +73,6 @@ impl Worker {
             &uuid::Uuid::new_v4().to_string()[..8]
         );
         Self {
-            redis,
             queue,
             ctx,
             consumer,
@@ -93,15 +104,13 @@ impl Worker {
                         tokio::time::sleep(Duration::from_secs(1)).await;
                     }
                 }
+                // The connection reconnects by itself; the next read waits
+                // for it.
                 Err(e) => {
-                    eprintln!("Redis read failed: {e}; reconnecting");
-                    tokio::time::sleep(Duration::from_secs(1)).await;
-                    // Unlike a read, connecting may be abandoned.
+                    eprintln!("Redis read failed: {e}; retrying");
                     let mut shutdown = self.shutdown.clone();
                     tokio::select! {
-                        conn = redis_connection::connect_with_retry(&self.redis) => {
-                            self.queue.set_connection(conn);
-                        }
+                        () = tokio::time::sleep(Duration::from_secs(1)) => {}
                         () = shutdown.wait() => {}
                     }
                 }
@@ -113,15 +122,26 @@ impl Worker {
 
     async fn handle(&mut self, dispatch: Dispatch) {
         let attempt = dispatch.attempt_id.clone();
-        if self.queue.is_cancelled(&attempt).await.unwrap_or(false) {
-            println!("Attempt {attempt} was cancelled before it started");
-            return;
+        match bounded(self.queue.is_cancelled(&attempt)).await {
+            Ok(true) => {
+                println!("Attempt {attempt} was cancelled before it started");
+                return;
+            }
+            Ok(false) => {}
+            // Run it: a cancel is checked again every few seconds, and a
+            // late result is ignored anyway.
+            Err(e) => eprintln!("Cancel check for {attempt} failed: {e}; starting it anyway"),
         }
         println!("Running job {} attempt {attempt}", dispatch.job_id);
         let mut running = JobResult::for_dispatch(&dispatch, Status::Running);
         running.progress = Some(0);
-        if let Err(e) = self.queue.publish(&running).await {
-            eprintln!("Failed to report start of {attempt}: {e}");
+        let mut lease = Lease::new(Instant::now());
+        match bounded(self.queue.publish(&running)).await {
+            Ok(()) => lease.renewed(Instant::now()),
+            Err(e) => {
+                lease.failed(Instant::now());
+                eprintln!("Failed to report start of {attempt}: {e}");
+            }
         }
 
         let (cancel, cancelled) = tokio::sync::watch::channel(false);
@@ -136,21 +156,46 @@ impl Worker {
         let watcher = async {
             tokio::pin!(grace);
             let mut heartbeat = tokio::time::interval(HEARTBEAT);
+            heartbeat.set_missed_tick_behavior(MissedTickBehavior::Delay);
             heartbeat.tick().await;
             let mut poll = tokio::time::interval(CANCEL_POLL);
+            poll.set_missed_tick_behavior(MissedTickBehavior::Delay);
             let mut fetching = true;
+            // Whether the lease is gone after a report of `what`.
+            let mut reported = |what: &str, outcome: anyhow::Result<()>| match outcome {
+                Ok(()) => {
+                    lease.renewed(Instant::now());
+                    false
+                }
+                Err(e) => {
+                    let lost = lease.failed(Instant::now());
+                    eprintln!(
+                        "{what} for {attempt} failed ({} in a row): {e}",
+                        lease.failures
+                    );
+                    lost
+                }
+            };
             loop {
                 tokio::select! {
                     _ = heartbeat.tick() => {
                         running.progress = Some(watcher_progress.load(Ordering::Relaxed));
-                        if let Err(e) = beats.publish(&running).await {
-                            eprintln!("Heartbeat for {attempt} failed: {e}");
+                        if reported("Heartbeat", bounded(beats.publish(&running)).await) {
+                            let _ = cancel.send(true);
+                            return Stop::LeaseLost;
                         }
                     }
                     _ = poll.tick() => {
-                        if beats.is_cancelled(&attempt).await.unwrap_or(false) {
-                            let _ = cancel.send(true);
-                            return Stop::Cancelled;
+                        match bounded(beats.is_cancelled(&attempt)).await {
+                            Ok(true) => {
+                                let _ = cancel.send(true);
+                                return Stop::Cancelled;
+                            }
+                            Ok(false) => {}
+                            // Keep running: the next poll tries again, and
+                            // the lease check above bounds how long the job
+                            // can go on without Redis.
+                            Err(e) => eprintln!("Cancel check for {attempt} failed: {e}"),
                         }
                     }
                     () = &mut grace => {
@@ -165,8 +210,10 @@ impl Worker {
                         }
                         running.source = fetch_reports.borrow_and_update().clone();
                         running.progress = Some(watcher_progress.load(Ordering::Relaxed));
-                        if let Err(e) = beats.publish(&running).await {
-                            eprintln!("Reporting the fetched source of {attempt} failed: {e}");
+                        let outcome = bounded(beats.publish(&running)).await;
+                        if reported("Reporting the fetched source", outcome) {
+                            let _ = cancel.send(true);
+                            return Stop::LeaseLost;
                         }
                     }
                 }
@@ -185,6 +232,13 @@ impl Worker {
                     // Its outcome is not published.
                     Stop::Cancelled => {
                         println!("Attempt {attempt} was cancelled while running");
+                        return;
+                    }
+                    Stop::LeaseLost => {
+                        eprintln!(
+                            "No report for {attempt} reached Redis for {LEASE:?}; \
+                             its lease has expired, so the job was abandoned"
+                        );
                         return;
                     }
                     Stop::Shutdown => after_shutdown(outcome),
@@ -218,18 +272,117 @@ impl Worker {
                 });
             }
         }
-        let deadline = tokio::time::Instant::now() + PUBLISH_DEADLINE;
-        while let Err(e) = self.queue.publish(&result).await {
-            if tokio::time::Instant::now() >= deadline {
-                eprintln!("Giving up publishing the result of {attempt}: {e}");
-                return;
-            }
-            eprintln!("Publishing the result of {attempt} failed: {e}; retrying");
-            tokio::time::sleep(Duration::from_secs(1)).await;
-            let conn = redis_connection::connect_with_retry(&self.redis).await;
-            self.queue.set_connection(conn);
+        let published = publish_within(PUBLISH_DEADLINE, &mut self.shutdown.clone(), || {
+            let mut queue = self.queue.clone();
+            let result = &result;
+            async move { queue.publish(result).await }
+        })
+        .await;
+        match published {
+            Ok(()) => println!("Attempt {attempt}: {:?}", result.status),
+            // The lease then expires and the orchestrator retries the attempt.
+            Err(GaveUp::Deadline(e)) => eprintln!(
+                "Giving up publishing the result of {attempt} after {PUBLISH_DEADLINE:?}: {e}"
+            ),
+            Err(GaveUp::Forced(e)) => eprintln!(
+                "Giving up publishing the result of {attempt} at the second shutdown signal: {e}"
+            ),
         }
-        println!("Attempt {attempt}: {:?}", result.status);
+    }
+}
+
+/// Runs one Redis call with `REDIS_CALL_TIMEOUT`.
+async fn bounded<T, E: Into<anyhow::Error>>(
+    call: impl Future<Output = Result<T, E>>,
+) -> anyhow::Result<T> {
+    within(REDIS_CALL_TIMEOUT, call).await
+}
+
+async fn within<T, E: Into<anyhow::Error>>(
+    limit: Duration,
+    call: impl Future<Output = Result<T, E>>,
+) -> anyhow::Result<T> {
+    match tokio::time::timeout(limit, call).await {
+        Ok(outcome) => outcome.map_err(Into::into),
+        Err(_) => Err(anyhow::anyhow!("no reply from Redis within {limit:?}")),
+    }
+}
+
+/// When this worker last got a report to Redis. Any `RUNNING` report renews
+/// the attempt's lease in the orchestrator.
+struct Lease {
+    renewed: Instant,
+    /// Reports that failed since then.
+    failures: u32,
+}
+
+impl Lease {
+    fn new(now: Instant) -> Self {
+        Self {
+            renewed: now,
+            failures: 0,
+        }
+    }
+
+    fn renewed(&mut self, now: Instant) {
+        self.renewed = now;
+        self.failures = 0;
+    }
+
+    /// Records a failed report; true once the lease has run out.
+    fn failed(&mut self, now: Instant) -> bool {
+        self.failures += 1;
+        now.saturating_duration_since(self.renewed) >= LEASE
+    }
+}
+
+#[derive(Debug)]
+enum GaveUp {
+    /// The deadline passed; holds the last error.
+    Deadline(anyhow::Error),
+    /// A second shutdown signal arrived; holds the last error.
+    Forced(anyhow::Error),
+}
+
+/// Calls `publish` until it succeeds, each call bounded by
+/// `REDIS_CALL_TIMEOUT`, for at most `limit`. A second shutdown signal stops
+/// the retries, but the first call is always made, so that a worker stopped
+/// with two signals still reports when Redis is up.
+async fn publish_within<F, Fut>(
+    limit: Duration,
+    shutdown: &mut Shutdown,
+    mut publish: F,
+) -> Result<(), GaveUp>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = anyhow::Result<()>>,
+{
+    let deadline = Instant::now() + limit;
+    let mut first = true;
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let call = within(REDIS_CALL_TIMEOUT.min(left), publish());
+        let err = tokio::select! {
+            biased;
+            outcome = call => match outcome {
+                Ok(()) => return Ok(()),
+                Err(e) => e,
+            },
+            () = shutdown.forced(), if !first => {
+                return Err(GaveUp::Forced(anyhow::anyhow!("publication interrupted")));
+            }
+        };
+        first = false;
+        let left = deadline.saturating_duration_since(Instant::now());
+        // No time left for another try after the pause.
+        if left <= PUBLISH_RETRY_DELAY {
+            return Err(GaveUp::Deadline(err));
+        }
+        eprintln!("Publishing a result failed: {err}; retrying");
+        tokio::select! {
+            () = tokio::time::sleep(PUBLISH_RETRY_DELAY) => {}
+            () = shutdown.forced() => return Err(GaveUp::Forced(err)),
+        }
     }
 }
 
@@ -298,5 +451,119 @@ mod tests {
             .err()
             .unwrap();
         assert_eq!(err.code(), "processing_failed");
+    }
+
+    #[test]
+    fn the_lease_is_lost_only_after_a_whole_lease_without_a_report() {
+        let start = Instant::now();
+        let mut lease = Lease::new(start);
+        // Heartbeats fail for 100 s: still within the lease.
+        for beat in 1..=5 {
+            assert!(!lease.failed(start + HEARTBEAT * beat));
+        }
+        assert_eq!(lease.failures, 5);
+        // A success resets both the clock and the count.
+        lease.renewed(start + Duration::from_secs(110));
+        assert_eq!(lease.failures, 0);
+        assert!(!lease.failed(start + Duration::from_secs(200)));
+        assert!(!lease.failed(start + Duration::from_secs(229)));
+        assert!(lease.failed(start + Duration::from_secs(230)));
+        assert_eq!(lease.failures, 3);
+    }
+
+    fn calls() -> Arc<std::sync::atomic::AtomicU32> {
+        Arc::new(std::sync::atomic::AtomicU32::new(0))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn publishing_gives_up_at_the_deadline() {
+        let (_trigger, mut shutdown) = crate::shutdown::channel();
+        let n = calls();
+        let started = Instant::now();
+        let outcome = publish_within(PUBLISH_DEADLINE, &mut shutdown, || {
+            n.fetch_add(1, Ordering::Relaxed);
+            async { Err(anyhow::anyhow!("connection refused")) }
+        })
+        .await;
+        assert!(matches!(outcome, Err(GaveUp::Deadline(_))), "{outcome:?}");
+        // Gives up once no pause and try fit before the deadline.
+        assert_eq!(started.elapsed(), PUBLISH_DEADLINE - PUBLISH_RETRY_DELAY);
+        // One try a second.
+        assert_eq!(n.load(Ordering::Relaxed), 90);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_redis_that_never_answers_does_not_stretch_the_deadline() {
+        let (_trigger, mut shutdown) = crate::shutdown::channel();
+        let n = calls();
+        let started = Instant::now();
+        let outcome = publish_within(PUBLISH_DEADLINE, &mut shutdown, || {
+            n.fetch_add(1, Ordering::Relaxed);
+            std::future::pending()
+        })
+        .await;
+        assert!(matches!(outcome, Err(GaveUp::Deadline(_))), "{outcome:?}");
+        // Gives up once no pause and try fit before the deadline.
+        assert_eq!(started.elapsed(), PUBLISH_DEADLINE - PUBLISH_RETRY_DELAY);
+        // Each try waits REDIS_CALL_TIMEOUT, then a second before the next.
+        assert_eq!(n.load(Ordering::Relaxed), 15);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_second_signal_stops_the_retries() {
+        let (trigger, mut shutdown) = crate::shutdown::channel();
+        trigger.signal();
+        let started = Instant::now();
+        let publishing = tokio::spawn(async move {
+            publish_within(PUBLISH_DEADLINE, &mut shutdown, std::future::pending).await
+        });
+        tokio::time::sleep(Duration::from_secs(7)).await;
+        assert!(
+            !publishing.is_finished(),
+            "the first signal must not stop it"
+        );
+        trigger.signal();
+        let outcome = publishing.await.unwrap();
+        assert!(matches!(outcome, Err(GaveUp::Forced(_))), "{outcome:?}");
+        assert_eq!(started.elapsed(), Duration::from_secs(7));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn after_a_second_signal_one_try_is_still_made() {
+        let (trigger, mut shutdown) = crate::shutdown::channel();
+        trigger.signal();
+        trigger.signal();
+        let n = calls();
+        let outcome = publish_within(PUBLISH_DEADLINE, &mut shutdown, || {
+            n.fetch_add(1, Ordering::Relaxed);
+            async { Ok(()) }
+        })
+        .await;
+        assert!(outcome.is_ok());
+        assert_eq!(n.load(Ordering::Relaxed), 1);
+
+        let started = Instant::now();
+        let outcome = publish_within(PUBLISH_DEADLINE, &mut shutdown, std::future::pending).await;
+        assert!(matches!(outcome, Err(GaveUp::Forced(_))), "{outcome:?}");
+        assert_eq!(started.elapsed(), REDIS_CALL_TIMEOUT);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn publishing_succeeds_once_redis_is_back() {
+        let (_trigger, mut shutdown) = crate::shutdown::channel();
+        let n = calls();
+        let outcome = publish_within(PUBLISH_DEADLINE, &mut shutdown, || {
+            let call = n.fetch_add(1, Ordering::Relaxed);
+            async move {
+                if call < 2 {
+                    Err(anyhow::anyhow!("connection refused"))
+                } else {
+                    Ok(())
+                }
+            }
+        })
+        .await;
+        assert!(outcome.is_ok());
+        assert_eq!(n.load(Ordering::Relaxed), 3);
     }
 }

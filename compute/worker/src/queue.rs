@@ -4,34 +4,29 @@ use compute_types::protocol::{
     CANCEL_KEY_PREFIX, JobResult, QUEUE_IMAGE, QUEUE_RESULTS, RESULTS_MAX_LEN, WORKER_GROUP,
 };
 use redis::AsyncCommands;
+use redis::aio::ConnectionManager;
 use redis::streams::{StreamReadOptions, StreamReadReply};
 
+/// Clones share one connection, which reconnects by itself after Redis drops
+/// it (see `redis_connection.rs`).
 #[derive(Clone)]
 pub struct Queue {
-    conn: redis::aio::MultiplexedConnection,
+    conn: ConnectionManager,
     jobs: String,
     results: String,
 }
 
 impl Queue {
-    pub fn new(conn: redis::aio::MultiplexedConnection) -> Self {
+    pub fn new(conn: ConnectionManager) -> Self {
         Self::with_streams(conn, QUEUE_IMAGE, QUEUE_RESULTS)
     }
 
-    pub fn with_streams(
-        conn: redis::aio::MultiplexedConnection,
-        jobs: &str,
-        results: &str,
-    ) -> Self {
+    pub fn with_streams(conn: ConnectionManager, jobs: &str, results: &str) -> Self {
         Self {
             conn,
             jobs: jobs.into(),
             results: results.into(),
         }
-    }
-
-    pub fn set_connection(&mut self, conn: redis::aio::MultiplexedConnection) {
-        self.conn = conn;
     }
 
     /// Creates the consumer group, starting from the beginning of the stream so
