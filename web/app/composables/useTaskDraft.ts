@@ -33,19 +33,29 @@ export const useTaskDraft = ({ files, uploadedFileIds, options, target, fetchSer
     const idempotencyKey = ref("");
     const isReconciling = ref(false);
 
+    /** Server ids of the uploaded files, in queue order; the same array while they do not change. */
+    const uploadedIds = computed<string[]>((previous) => {
+        const ids = files.value.flatMap((f) => {
+            const id = uploadedFileIds.value[f.id];
+            return id ? [id] : [];
+        });
+        if (previous && previous.length === ids.length && previous.every((id, i) => id === ids[i])) {
+            return previous;
+        }
+        return ids;
+    });
+
     const draftKey = () => {
         const uId = user.value?.id || "anonymous";
         return `task_new_draft:${uId}:v2`;
     };
 
     const save = () => {
-        if (!isAuthenticated.value) return;
-        const selectedServerFileIds = files.value
-            .filter((f) => f.status === "uploaded" && f.serverFileId)
-            .map((f) => f.serverFileId as string);
-
+        // While a saved draft is being restored the form is half-filled; saving
+        // it would overwrite the stored file list with an empty one.
+        if (!isAuthenticated.value || isReconciling.value) return;
         const draft = {
-            selectedServerFileIds,
+            selectedServerFileIds: uploadedIds.value,
             options: options.value,
             target: target.value,
             updatedAt: Temporal.Now.instant().epochMilliseconds,
@@ -63,6 +73,8 @@ export const useTaskDraft = ({ files, uploadedFileIds, options, target, fetchSer
         if (!isAuthenticated.value) return;
         const stored = localStorage.getItem(draftKey());
         if (!stored) return;
+        // Set before the first assignment below, so the watcher skips saving.
+        isReconciling.value = true;
         try {
             const draft = JSON.parse(stored);
             if (!draft) return;
@@ -73,7 +85,6 @@ export const useTaskDraft = ({ files, uploadedFileIds, options, target, fetchSer
                 idempotencyKey.value = draft.pendingSubmission.idempotencyKey;
             }
 
-            isReconciling.value = true;
             const { data: serverFiles = [], error } = await fetchServerFiles();
             if (error) throw error;
             const serverFileMap = new Map(serverFiles.map((f) => [f.id, f]));
@@ -118,13 +129,8 @@ export const useTaskDraft = ({ files, uploadedFileIds, options, target, fetchSer
         }
     };
 
-    watch(
-        [files, options],
-        () => {
-            save();
-        },
-        { deep: true },
-    );
+    // Only what the draft stores: upload progress must not write localStorage.
+    watch([uploadedIds, options, target, pendingSubmission], () => save(), { deep: true });
 
     return {
         pendingSubmission,
