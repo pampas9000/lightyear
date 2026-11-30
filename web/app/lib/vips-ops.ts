@@ -6,7 +6,7 @@
 // - wasm-vips has no HEVC codec: HEIC can be neither read nor written;
 // - its JPEG XL decoder rejects files carrying an Exif or XMP box.
 import type VipsModule from 'wasm-vips'
-import type { ImageOptions, OutputFormat } from '~/lib/types/image-options'
+import type { ImageOptions, OutputFormat, Resize } from '~/lib/types/image-options'
 import { DEFAULT_QUALITY, FORMATS } from '~/lib/image-options'
 
 type Vips = Awaited<ReturnType<typeof VipsModule>>
@@ -85,9 +85,15 @@ function effort(name: string, o: ImageOptions, low: number, high: number) {
 
 export function process(vips: Vips, input: Uint8Array, o: ImageOptions): ProcessResult {
     using source = vips.Image.newFromBuffer(input)
-    if (source.width * source.height > MAX_PIXELS) {
-        throw new Error(`${source.width * source.height} pixels exceeds the limit of ${MAX_PIXELS}`)
+    if (!(source.width >= 1 && source.height >= 1)) {
+        throw new Error(`${source.width}×${source.height} image has no pixels`)
     }
+    checkPixels('source', source.width, source.height)
+    // Upscaling can make a small source into a huge output, so the limit also
+    // applies to what thumbnail/fullDepth would produce.
+    const orientation = source.getTypeof('orientation') !== 0 ? source.getInt('orientation') : 1
+    const [outWidth, outHeight] = outputSize(source.width, source.height, orientation, o.resize)
+    checkPixels('output', outWidth, outHeight)
     const loader = source.getString('vips-loader')
     if (hasHdrTransfer(input, loader)) throw new Error('HDR (PQ/HLG) sources are not supported yet')
     const hasGainMap = source.getTypeof('gainmap-data') !== 0
@@ -96,6 +102,34 @@ export function process(vips: Vips, input: Uint8Array, o: ImageOptions): Process
     using image = source.format === 'uchar' ? thumbnail(vips, input, o) : fullDepth(vips, input, o)
     const bytes = save(image, o, hasGainMap)
     return { bytes, mime: MIME[o.format], width: image.width, height: image.height }
+}
+
+function checkPixels(what: string, width: number, height: number) {
+    const pixels = width * height
+    if (!Number.isSafeInteger(pixels) || pixels > MAX_PIXELS) {
+        throw new Error(`${what} of ${width}×${height} pixels exceeds the limit of ${MAX_PIXELS}`)
+    }
+}
+
+/**
+ * The size thumbnail/fullDepth produce from a `width` × `height` source (as
+ * stored, before its EXIF `orientation` is applied): auto-rotate first, then
+ * fit the box, a side left open counting as UNBOUNDED. Sides round to the
+ * nearest pixel and never drop below one. Same as `output_size` in
+ * compute/crates/imageops/src/lib.rs.
+ */
+export function outputSize(width: number, height: number, orientation: number, r?: Resize | null): [number, number] {
+    const [w, h] = orientation >= 5 && orientation <= 8 ? [height, width] : [width, height]
+    if (!r) return [w, h]
+    const tw = r.width ?? UNBOUNDED
+    const th = r.height ?? UNBOUNDED
+    if (r.fit === 'fill') return [tw, th]
+    let scale = r.fit === 'cover' ? Math.max(tw / w, th / h) : Math.min(tw / w, th / h)
+    if (!r.enlarge) scale = Math.min(scale, 1)
+    // Rust's f64::round: halves away from zero (sides are positive).
+    const side = (v: number) => Math.max(1, Math.round(v))
+    const [sw, sh] = [side(w * scale), side(h * scale)]
+    return r.fit === 'cover' ? [Math.min(sw, tw), Math.min(sh, th)] : [sw, sh]
 }
 
 function thumbnail(vips: Vips, input: Uint8Array, o: ImageOptions): Image {
@@ -114,8 +148,9 @@ function fullDepth(vips: Vips, input: Uint8Array, o: ImageOptions): Image {
     let image = vips.Image.newFromBuffer(input, '', { fail_on: 'error' }).autorot()
     const r = o.resize
     if (r) {
-        const tw = r.width ?? Infinity
-        const th = r.height ?? Infinity
+        // An open side is UNBOUNDED, as in thumbnail, so both paths agree with outputSize.
+        const tw = r.width ?? UNBOUNDED
+        const th = r.height ?? UNBOUNDED
         if (r.fit === 'fill') {
             image = image.resize(tw / image.width, { vscale: th / image.height })
         } else {

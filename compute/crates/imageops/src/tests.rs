@@ -288,7 +288,12 @@ fn jxl_distance_is_applied() {
     let photo = fixture("quality/gradient_sunset_8bit.png");
     let near = run(&photo, r#"{"format":"jxl","distance":0.5,"effort":3}"#).bytes;
     let far = run(&photo, r#"{"format":"jxl","distance":4,"effort":3}"#).bytes;
-    assert!(far.len() < near.len(), "distance ignored: {} vs {}", far.len(), near.len());
+    assert!(
+        far.len() < near.len(),
+        "distance ignored: {} vs {}",
+        far.len(),
+        near.len()
+    );
     // libvips maps Q80 to distance 1.9, so both requests encode identically.
     let by_distance = run(&photo, r#"{"format":"jxl","distance":1.9,"effort":3}"#).bytes;
     let by_quality = run(&photo, r#"{"format":"jxl","quality":80,"effort":3}"#).bytes;
@@ -413,6 +418,193 @@ fn ultrahdr_gain_map_is_kept_for_jpeg_and_dropped_for_sdr() {
     assert!(!has_field(&sdr, "gainmap-data"));
     // Other formats get the SDR base image.
     assert_eq!(run(&ultra, r#"{"format":"webp"}"#).mime, "image/webp");
+}
+
+/// A black 8-bit RGB PNG of the given size.
+fn black_png(width: i32, height: i32) -> Vec<u8> {
+    init();
+    VipsImage::black_with_opts(width, height, VOption::new().set("bands", 3))
+        .unwrap()
+        .pngsave_buffer()
+        .unwrap()
+}
+
+/// A 1 × 1 PNG whose header is patched to claim `width` × `height`.
+fn png_claiming(width: u32, height: u32) -> Vec<u8> {
+    let mut png = black_png(1, 1);
+    // Signature (8), IHDR length and type (8), then width and height.
+    png[16..20].copy_from_slice(&width.to_be_bytes());
+    png[20..24].copy_from_slice(&height.to_be_bytes());
+    let crc = png[12..29].iter().fold(!0u32, |mut c, &b| {
+        c ^= u32::from(b);
+        for _ in 0..8 {
+            c = if c & 1 != 0 {
+                0xEDB8_8320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
+        }
+        c
+    });
+    png[29..33].copy_from_slice(&(!crc).to_be_bytes());
+    png
+}
+
+fn resize(json: &str) -> Resize {
+    serde_json::from_str(json).unwrap()
+}
+
+#[test]
+fn output_size_follows_orientation_fit_and_enlarge() {
+    let size = |w, h, o, r: Option<&str>| output_size(w, h, o, r.map(resize).as_ref());
+    assert_eq!(size(40, 20, 1, None), (40, 20));
+    assert_eq!(size(40, 20, 6, None), (20, 40));
+    // Inside never upscales unless asked; an open side does not constrain.
+    assert_eq!(size(1024, 684, 1, Some(r#"{"width":512}"#)), (512, 342));
+    assert_eq!(size(512, 512, 1, Some(r#"{"width":1024}"#)), (512, 512));
+    assert_eq!(
+        size(512, 512, 1, Some(r#"{"width":1024,"enlarge":true}"#)),
+        (1024, 1024)
+    );
+    // Rotated first: the 40-wide stored side becomes the height.
+    assert_eq!(size(40, 20, 6, Some(r#"{"height":20}"#)), (10, 20));
+    // Cover crops to the box, but not past the scaled image without enlarge.
+    assert_eq!(
+        size(
+            1024,
+            684,
+            1,
+            Some(r#"{"width":300,"height":300,"fit":"cover"}"#)
+        ),
+        (300, 300)
+    );
+    assert_eq!(
+        size(
+            100,
+            50,
+            1,
+            Some(r#"{"width":300,"height":300,"fit":"cover"}"#)
+        ),
+        (100, 50)
+    );
+    assert_eq!(
+        size(1, 1, 1, Some(r#"{"width":200,"height":100,"fit":"fill"}"#)),
+        (200, 100)
+    );
+    // An open side counts as UNBOUNDED, so an extreme aspect stays finite.
+    assert_eq!(
+        size(1, 1000, 1, Some(r#"{"width":16384,"enlarge":true}"#)),
+        (10_000, 10_000_000)
+    );
+}
+
+#[test]
+fn output_size_matches_what_decode_produces() {
+    let photo = fixture("hd_benchmark/landscape_mountains_4k.jpg");
+    let deep = deep_png();
+    let sideways = sideways_jpeg(40, 20);
+    let small = black_png(100, 100);
+    let cases: [(&[u8], &str); 8] = [
+        (&photo, r#"{"width":800,"height":800}"#),
+        (&photo, r#"{"width":300,"height":300,"fit":"cover"}"#),
+        (&photo, r#"{"width":120,"height":300,"fit":"fill"}"#),
+        (&deep, r#"{"width":512}"#),
+        (
+            &deep,
+            r#"{"width":5000,"height":300,"fit":"cover","enlarge":true}"#,
+        ),
+        (&sideways, r#"{"height":80,"enlarge":true}"#),
+        (&small, r#"{"width":2000,"height":2000,"enlarge":true}"#),
+        (&small, r#"{"height":333,"enlarge":true}"#),
+    ];
+    for (input, spec) in cases {
+        let r = resize(spec);
+        let source = VipsImage::new_from_buffer(input, "").unwrap();
+        let expected = output_size(
+            source.get_width() as u32,
+            source.get_height() as u32,
+            source.get_int("orientation").unwrap_or(1),
+            Some(&r),
+        );
+        let options = ImageOptions {
+            resize: Some(r),
+            ..opts(r#"{"format":"png"}"#)
+        };
+        let out = process(input, &options, &Settings::default()).unwrap();
+        assert_eq!(
+            (u64::from(out.width), u64::from(out.height)),
+            expected,
+            "{spec}"
+        );
+    }
+}
+
+#[test]
+fn upscaled_output_counts_against_max_pixels() {
+    let rejected = |input: &[u8], json: &str| {
+        let err = process(input, &opts(json), &Settings::default()).unwrap_err();
+        assert!(matches!(err, Error::Unsupported(_)), "{json}: {err}");
+    };
+    // 268M output pixels from a single source pixel.
+    rejected(
+        &black_png(1, 1),
+        r#"{"format":"png","resize":{"width":16384,"height":16384,"fit":"fill"}}"#,
+    );
+    // The open side grows with the aspect ratio: 10,000 × 10,000,000.
+    rejected(
+        &black_png(1, 1000),
+        r#"{"format":"png","resize":{"width":16384,"enlarge":true}}"#,
+    );
+    // The same guard runs before the cjxl bypass and before `prepare`.
+    let huge = opts(r#"{"format":"jxl","resize":{"width":16384,"height":16384,"fit":"fill"}}"#);
+    assert!(matches!(
+        try_jpeg_to_jxl_bypass(&sideways_jpeg(2, 2), &huge, &Settings::default()),
+        Err(Error::Unsupported(_))
+    ));
+    assert!(matches!(
+        prepare(&black_png(1, 1), &huge, &Settings::default()),
+        Err(Error::Unsupported(_))
+    ));
+
+    // Ordinary upscaling still works, up to exactly the limit.
+    let up = r#"{"format":"png","resize":{"width":2000,"height":2000,"enlarge":true}}"#;
+    let out = run(&black_png(100, 100), up);
+    assert_eq!((out.width, out.height), (2000, 2000));
+    let exact = Settings {
+        max_pixels: 2000 * 2000,
+        ..Settings::default()
+    };
+    assert!(process(&black_png(100, 100), &opts(up), &exact).is_ok());
+    let below = Settings {
+        max_pixels: 2000 * 2000 - 1,
+        ..Settings::default()
+    };
+    assert!(matches!(
+        process(&black_png(100, 100), &opts(up), &below),
+        Err(Error::Unsupported(_))
+    ));
+}
+
+#[test]
+fn sources_without_pixels_are_unsupported() {
+    // Unpatched, the file is accepted, so only the zero sides make these fail.
+    assert!(
+        process(
+            &png_claiming(1, 1),
+            &opts(r#"{"format":"png"}"#),
+            &Settings::default()
+        )
+        .is_ok()
+    );
+    for (w, h) in [(0, 1), (1, 0), (0, 0)] {
+        let err = process(
+            &png_claiming(w, h),
+            &opts(r#"{"format":"png"}"#),
+            &Settings::default(),
+        )
+        .unwrap_err();
+        assert!(matches!(err, Error::Unsupported(_)), "{w}×{h}: {err}");
+    }
 }
 
 #[test]
@@ -589,7 +781,11 @@ fn prepare_and_encode_match_process_byte_for_byte() {
         let prepared = prepare(&input, &o, &settings).unwrap();
         let split = encode(&prepared, &o, &settings).unwrap();
         assert_eq!(split.mime, direct.mime, "{spec}");
-        assert_eq!((split.width, split.height), (direct.width, direct.height), "{spec}");
+        assert_eq!(
+            (split.width, split.height),
+            (direct.width, direct.height),
+            "{spec}"
+        );
         assert_eq!(split.bytes, direct.bytes, "{spec}: bytes differ");
     }
 }

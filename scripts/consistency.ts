@@ -75,6 +75,10 @@ const CASES: Case[] = [
     { fixture: 'quality/gradient_gray16bit.png', options: { format: 'avif', bit_depth: 12 }, tolerance: AVIF_ENCODERS },
     { fixture: 'quality/hdr_pq_10bit.avif', options: { format: 'avif' }, rejected: true },
     { fixture: 'quality/hdr_hlg_10bit.avif', options: { format: 'png' }, rejected: true },
+    // max_pixels counts the output: upscaling past it is refused on both paths.
+    { fixture: 'quality/checker_rb_444.png', options: { format: 'png', resize: { width: 2000, height: 2000, enlarge: true } } },
+    { fixture: 'quality/checker_rb_444.png', options: { format: 'png', resize: { width: 16384, height: 16384, fit: 'fill' } }, rejected: true },
+    { fixture: 'quality/gradient_gray16bit.png', options: { format: 'png', resize: { width: 16384, enlarge: true } }, rejected: true },
 ]
 
 const DEFAULT_TOLERANCE = 1.5

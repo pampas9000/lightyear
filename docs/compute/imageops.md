@@ -9,7 +9,7 @@
 ```text
 process(input, options, limits)
  1. 规范化参数（填默认值，非法参数 → Invalid）
- 2. 只读文件头：识别格式、宽高；超过像素上限 → Unsupported
+ 2. 只读文件头：识别格式、宽高；宽高为 0，或源图、按缩放参数算出的输出超过像素上限 → Unsupported
  3. HDR 探测：HEIF/AVIF nclx 或 PNG cICP 的传递函数为 PQ/HLG → Unsupported
  4. 记录是否带 gain map（UltraHDR JPEG）
  5. 旁路：JPEG（含 UltraHDR）→ JXL 无损且不缩放、不转色 → cjxl 直接转码 DCT 系数；
@@ -49,7 +49,7 @@ PNG 输出跟随源位深（16 或 8）。JPEG 输出总是 8-bit，带 alpha �
 ## 安全边界
 
 - **untrusted 加载器**：启动时开启 `vips_block_untrusted_set`，PDF、SVG、OpenEXR、FITS、Matlab 等加载器一律拒绝。libjxl 也被 libvips 标为 untrusted，但 JXL 是支持的格式，所以单独放行它的加载器与保存器。
-- **资源上限**：像素数在只读文件头时检查（默认 1 亿，worker 可用 `WORKER_MAX_PIXELS` 调整）；下载大小由 worker 限制（默认 200 MB，`WORKER_MAX_SOURCE_BYTES`）。
+- **资源上限**：像素数在只读文件头时检查（默认 1 亿，worker 可用 `WORKER_MAX_PIXELS` 调整），源图与输出各算一次：输出尺寸由 `output_size` 按实际处理的规则（先按 EXIF 转正，再按 `fit`/`enlarge` 缩放）算出，所以放大不能绕过上限；下载大小由 worker 限制（默认 200 MB，`WORKER_MAX_SOURCE_BYTES`）。
 - **`fail_on=error`**：截断或损坏的文件报错，而不是输出半张图。
 - **缓存**：关闭 libvips 操作缓存，任务之间不共享像素。
 

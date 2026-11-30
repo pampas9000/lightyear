@@ -25,7 +25,8 @@ use std::sync::OnceLock;
 /// Per-worker settings, the same for every job.
 #[derive(Debug, Clone, Copy)]
 pub struct Settings {
-    /// Larger sources are rejected before full decoding.
+    /// Sources larger than this, or whose output would be, are rejected
+    /// before full decoding.
     pub max_pixels: u64,
     pub avif_encoder: AvifEncoder,
 }
@@ -139,19 +140,29 @@ fn init() {
     });
 }
 
-fn inspect(input: &[u8], settings: &Settings) -> Result<(VipsImage, String, bool), Error> {
+fn inspect(
+    input: &[u8],
+    resize: Option<&Resize>,
+    settings: &Settings,
+) -> Result<(VipsImage, String, bool), Error> {
     init();
 
     // Header only: libvips decodes lazily, so size checks happen before pixels.
     let source = VipsImage::new_from_buffer(input, "")
         .map_err(|_| Error::Unsupported("unrecognized or corrupt image".into()))?;
-    let pixels = source.get_width() as u64 * source.get_height() as u64;
-    if pixels > settings.max_pixels {
+    let (width, height) = (source.get_width(), source.get_height());
+    let (Ok(width @ 1..), Ok(height @ 1..)) = (u32::try_from(width), u32::try_from(height)) else {
         return Err(Error::Unsupported(format!(
-            "{pixels} pixels exceeds the limit of {}",
-            settings.max_pixels
+            "{width}×{height} image has no pixels"
         )));
-    }
+    };
+    check_pixels("source", width.into(), height.into(), settings.max_pixels)?;
+    // Upscaling can make a small source into a huge output, so the limit also
+    // applies to what `decode` would produce.
+    let orientation = source.get_int("orientation").unwrap_or(1);
+    let (out_width, out_height) = output_size(width, height, orientation, resize);
+    check_pixels("output", out_width, out_height, settings.max_pixels)?;
+
     let loader = source.get_string("vips-loader").unwrap_or_default();
     if probe::has_hdr_transfer(input, &loader) {
         // libvips decodes PQ/HLG code values but writes them back as sRGB.
@@ -161,6 +172,60 @@ fn inspect(input: &[u8], settings: &Settings) -> Result<(VipsImage, String, bool
     }
     let has_gain_map = source.get_typeof("gainmap-data").unwrap_or(0) != 0;
     Ok((source, loader, has_gain_map))
+}
+
+fn check_pixels(what: &str, width: u64, height: u64, max_pixels: u64) -> Result<(), Error> {
+    match width.checked_mul(height) {
+        Some(pixels) if pixels <= max_pixels => Ok(()),
+        _ => Err(Error::Unsupported(format!(
+            "{what} of {width}×{height} pixels exceeds the limit of {max_pixels}"
+        ))),
+    }
+}
+
+/// The size [`decode`] produces from a `width` × `height` source (as stored,
+/// before its EXIF `orientation` is applied), following the same rules as
+/// [`thumbnail`] and [`resize_full_depth`]: auto-rotate first, then fit the box,
+/// a side left open counting as [`UNBOUNDED`]. Sides round to the nearest pixel
+/// and never drop below one. `web/app/lib/vips-ops.ts` has the same function.
+pub(crate) fn output_size(
+    width: u32,
+    height: u32,
+    orientation: i32,
+    resize: Option<&Resize>,
+) -> (u64, u64) {
+    let (width, height) = if (5..=8).contains(&orientation) {
+        (height, width)
+    } else {
+        (width, height)
+    };
+    let Some(resize) = resize else {
+        return (width.into(), height.into());
+    };
+    let open = f64::from(UNBOUNDED);
+    let tw = resize.width.map_or(open, f64::from);
+    let th = resize.height.map_or(open, f64::from);
+    if resize.fit == Fit::Fill {
+        return (tw as u64, th as u64);
+    }
+    let (iw, ih) = (f64::from(width), f64::from(height));
+    let scale = if resize.fit == Fit::Cover {
+        (tw / iw).max(th / ih)
+    } else {
+        (tw / iw).min(th / ih)
+    };
+    let scale = if resize.enlarge {
+        scale
+    } else {
+        scale.min(1.0)
+    };
+    let side = |v: f64| (v.round() as u64).max(1);
+    let (w, h) = (side(iw * scale), side(ih * scale));
+    if resize.fit == Fit::Cover {
+        (w.min(tw as u64), h.min(th as u64))
+    } else {
+        (w, h)
+    }
 }
 
 /// Runs the JPEG → JXL lossless `cjxl` bypass if source and options qualify.
@@ -173,7 +238,7 @@ pub fn try_jpeg_to_jxl_bypass(
         .clone()
         .canonicalize()
         .map_err(|e| Error::Invalid(e.0))?;
-    let (source, loader, has_gain_map) = inspect(input, settings)?;
+    let (source, loader, has_gain_map) = inspect(input, options.resize.as_ref(), settings)?;
     bypass::jpeg_to_jxl(input, &source, &loader, has_gain_map, &options)
 }
 
@@ -185,7 +250,7 @@ pub fn prepare(
     settings: &Settings,
 ) -> Result<PreparedImage, Error> {
     options.validate().map_err(|e| Error::Invalid(e.0))?;
-    let (source, _loader, has_gain_map) = inspect(input, settings)?;
+    let (source, _loader, has_gain_map) = inspect(input, options.resize.as_ref(), settings)?;
     let image = decode(input, &source, options)?
         .copy_memory()
         .map_err(|e| vips_error("render image", e))?;
@@ -225,7 +290,7 @@ pub fn process(input: &[u8], options: &ImageOptions, settings: &Settings) -> Res
         .clone()
         .canonicalize()
         .map_err(|e| Error::Invalid(e.0))?;
-    let (source, loader, has_gain_map) = inspect(input, settings)?;
+    let (source, loader, has_gain_map) = inspect(input, options.resize.as_ref(), settings)?;
 
     if let Some(output) = bypass::jpeg_to_jxl(input, &source, &loader, has_gain_map, &options)? {
         return Ok(output);
@@ -306,8 +371,10 @@ fn full_depth(input: &[u8], options: &ImageOptions) -> Result<VipsImage, Error> 
 
 fn resize_full_depth(image: VipsImage, resize: &Resize) -> Result<VipsImage, Error> {
     let (iw, ih) = (image.get_width() as f64, image.get_height() as f64);
-    let tw = resize.width.map_or(f64::INFINITY, f64::from);
-    let th = resize.height.map_or(f64::INFINITY, f64::from);
+    // An open side is UNBOUNDED, as in `thumbnail`, so both paths agree with
+    // `output_size`.
+    let tw = resize.width.map_or(f64::from(UNBOUNDED), f64::from);
+    let th = resize.height.map_or(f64::from(UNBOUNDED), f64::from);
     let failed = |e| vips_error("resize", e);
     if resize.fit == Fit::Fill {
         return image
