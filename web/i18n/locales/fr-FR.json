@@ -101,7 +101,8 @@
         "task_creation_failed": "Échec de la création de la tâche",
         "start_processing": "Démarrer le traitement",
         "creating_task": "Création de la tâche...",
-        "task_created": "Tâche créée"
+        "task_created": "Tâche créée",
+        "unsupported_file_type": "« {name} » n’est pas une image prise en charge. Utilisez JPEG, PNG, WebP, GIF, TIFF, HEIC, AVIF ou JPEG XL."
     },
     "task_detail": {
         "back_to_tasks": "Retour aux tâches",

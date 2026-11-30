@@ -255,6 +255,7 @@ const handleDragLeave = () => {
 const handleDrop = (e: DragEvent) => {
     if (isFormDisabled.value) return;
     dragCounter.value = 0;
+    if (!checkAuthBeforeAction()) return;
     if (e.dataTransfer?.files) {
         queue.addLocalFiles(e.dataTransfer.files);
     }

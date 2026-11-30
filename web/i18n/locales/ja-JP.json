@@ -101,7 +101,8 @@
         "task_creation_failed": "タスク作成失敗",
         "start_processing": "処理を開始",
         "creating_task": "タスクを作成中...",
-        "task_created": "タスクが作成されました"
+        "task_created": "タスクが作成されました",
+        "unsupported_file_type": "「{name}」は対応していない画像形式です。JPEG、PNG、WebP、GIF、TIFF、HEIC、AVIF、JPEG XL のいずれかを使用してください。"
     },
     "task_detail": {
         "back_to_tasks": "タスク一覧に戻る",

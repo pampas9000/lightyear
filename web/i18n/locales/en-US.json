@@ -101,7 +101,8 @@
         "task_creation_failed": "Task creation failed",
         "start_processing": "Start Processing",
         "creating_task": "Creating Task...",
-        "task_created": "Task Created"
+        "task_created": "Task Created",
+        "unsupported_file_type": "“{name}” is not a supported image. Use JPEG, PNG, WebP, GIF, TIFF, HEIC, AVIF or JPEG XL."
     },
     "task_detail": {
         "back_to_tasks": "Back to Tasks",

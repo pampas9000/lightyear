@@ -101,7 +101,8 @@
         "task_creation_failed": "任务创建失败",
         "start_processing": "开始处理",
         "creating_task": "正在创建任务...",
-        "task_created": "任务已创建"
+        "task_created": "任务已创建",
+        "unsupported_file_type": "“{name}” 不是支持的图片格式，请使用 JPEG、PNG、WebP、GIF、TIFF、HEIC、AVIF 或 JPEG XL。"
     },
     "task_detail": {
         "back_to_tasks": "返回任务列表",

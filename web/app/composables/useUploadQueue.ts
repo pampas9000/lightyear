@@ -23,6 +23,72 @@ export type QueueItem = {
     probe?: SourceProbeSummary;
 };
 
+/**
+ * The formats compute-imageops reads, by extension: the libvips loaders it
+ * leaves allowed (JPEG, PNG, WebP, GIF, TIFF, HEIF and JPEG XL).
+ */
+const MIME_BY_EXTENSION: Record<string, string> = {
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    jpe: "image/jpeg",
+    jfif: "image/jpeg",
+    png: "image/png",
+    webp: "image/webp",
+    gif: "image/gif",
+    tif: "image/tiff",
+    tiff: "image/tiff",
+    heic: "image/heic",
+    heif: "image/heif",
+    hif: "image/heif",
+    avif: "image/avif",
+    jxl: "image/jxl",
+};
+
+/** HEIF major brands (the `ftyp` box) that libvips' heifload reads. */
+const MIME_BY_HEIF_BRAND: Record<string, string> = {
+    avif: "image/avif",
+    avis: "image/avif",
+    heic: "image/heic",
+    heix: "image/heic",
+    heim: "image/heic",
+    heis: "image/heic",
+    hevc: "image/heic",
+    hevx: "image/heic",
+    mif1: "image/heif",
+    msf1: "image/heif",
+};
+
+/** The image MIME type a file header shows, or null when it is not a format we read. */
+const sniffImageType = (head: Uint8Array): string | null => {
+    const bytesAt = (offset: number, bytes: number[]) => bytes.every((b, i) => head[offset + i] === b);
+    const textAt = (offset: number, text: string) => bytesAt(offset, [...text].map((c) => c.charCodeAt(0)));
+
+    if (bytesAt(0, [0xff, 0xd8, 0xff])) return "image/jpeg";
+    if (bytesAt(0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "image/png";
+    if (textAt(0, "RIFF") && textAt(8, "WEBP")) return "image/webp";
+    if (textAt(0, "GIF87a") || textAt(0, "GIF89a")) return "image/gif";
+    // Classic and BigTIFF, either byte order.
+    if (textAt(0, "II") && (head[2] === 0x2a || head[2] === 0x2b) && head[3] === 0) return "image/tiff";
+    if (textAt(0, "MM") && head[2] === 0 && (head[3] === 0x2a || head[3] === 0x2b)) return "image/tiff";
+    // JPEG XL: a bare codestream or the ISOBMFF container.
+    if (bytesAt(0, [0xff, 0x0a])) return "image/jxl";
+    if (bytesAt(0, [0, 0, 0, 0x0c, 0x4a, 0x58, 0x4c, 0x20, 0x0d, 0x0a, 0x87, 0x0a])) return "image/jxl";
+    if (textAt(4, "ftyp")) return MIME_BY_HEIF_BRAND[String.fromCharCode(...head.subarray(8, 12))] ?? null;
+    return null;
+};
+
+/**
+ * The MIME type to upload a file as, or null when the worker cannot read it.
+ * Browsers often leave `file.type` empty for JXL and HEIC, so the extension
+ * decides, and the header when the extension is missing or unknown.
+ */
+const detectImageType = async (file: File): Promise<string | null> => {
+    const dot = file.name.lastIndexOf(".");
+    const byExtension = dot >= 0 ? MIME_BY_EXTENSION[file.name.slice(dot + 1).toLowerCase()] : undefined;
+    if (byExtension) return byExtension;
+    return sniffImageType(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
+};
+
 // Presigned URLs live an hour; re-sign a part a little before that.
 const PART_URL_TTL_MS = 50 * 60 * 1000;
 
@@ -41,6 +107,7 @@ interface UploadQueueHooks {
  */
 export const useUploadQueue = ({ onChange, deleteServerFile }: UploadQueueHooks) => {
     const api = useApi();
+    const { t } = useI18n();
 
     const files = ref<QueueItem[]>([]);
     const globalProgress = ref(0);
@@ -64,7 +131,8 @@ export const useUploadQueue = ({ onChange, deleteServerFile }: UploadQueueHooks)
         uppy = new Uppy({
             restrictions: {
                 maxNumberOfFiles: 50,
-                allowedFileTypes: ["image/*", "video/*"],
+                // Every file arrives with the type detectImageType gave it.
+                allowedFileTypes: ["image/*"],
             },
             autoProceed: true,
         });
@@ -192,6 +260,18 @@ export const useUploadQueue = ({ onChange, deleteServerFile }: UploadQueueHooks)
     });
 
     const processSingleFile = async (file: File) => {
+        // Refused before it is queued: /upload/init would create a record for it.
+        let type: string | null;
+        try {
+            type = await detectImageType(file);
+        } catch {
+            type = null;
+        }
+        if (!type) {
+            toast.error(t("new_task.unsupported_file_type", { name: file.name }));
+            return;
+        }
+
         // Show the file at once; hashing, probing and /upload/init follow.
         files.value.push({
             id: `local-${crypto.randomUUID()}`,
@@ -200,7 +280,7 @@ export const useUploadQueue = ({ onChange, deleteServerFile }: UploadQueueHooks)
             size: file.size,
             progress: 0,
             status: "queued",
-            type: file.type,
+            type,
         });
         const item = files.value[files.value.length - 1]!;
         const isQueued = () => files.value.includes(item);
@@ -221,7 +301,7 @@ export const useUploadQueue = ({ onChange, deleteServerFile }: UploadQueueHooks)
 
                 const { data: init } = await api<ApiResponse<InitUploadData>>("/upload/init", {
                     method: "POST",
-                    body: { filename: file.name, type: file.type, size: file.size, hash },
+                    body: { filename: file.name, type, size: file.size, hash },
                 });
                 if (!isQueued()) return;
 
@@ -237,7 +317,7 @@ export const useUploadQueue = ({ onChange, deleteServerFile }: UploadQueueHooks)
 
                 uppy.addFile({
                     name: file.name,
-                    type: file.type,
+                    type,
                     data: file,
                     meta: {
                         clientId: item.id,

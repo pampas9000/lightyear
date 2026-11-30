@@ -101,7 +101,8 @@
         "task_creation_failed": "Erstellung der Aufgabe fehlgeschlagen",
         "start_processing": "Verarbeitung starten",
         "creating_task": "Aufgabe wird erstellt...",
-        "task_created": "Aufgabe erstellt"
+        "task_created": "Aufgabe erstellt",
+        "unsupported_file_type": "„{name}“ ist kein unterstütztes Bild. Verwenden Sie JPEG, PNG, WebP, GIF, TIFF, HEIC, AVIF oder JPEG XL."
     },
     "task_detail": {
         "back_to_tasks": "Zurück zu Aufgaben",
