@@ -5,6 +5,23 @@ import type { ImageOptions } from "~/lib/types/image-options";
 
 const defaultSandboxOptions = (): ImageOptions => ({ format: "webp" });
 
+/** The file name without its extension; a name with no extension stays whole. */
+const stemOf = (name: string) => {
+    const dot = name.lastIndexOf(".");
+    return dot > 0 ? name.slice(0, dot) : name;
+};
+
+/** `name.ext`, or `name (2).ext` and up when an earlier entry took it (ignoring case, as most file systems do). */
+const uniqueName = (taken: Set<string>, stem: string, ext: string) => {
+    let name = `${stem}.${ext}`;
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${stem} (${n}).${ext}`;
+    taken.add(name.toLowerCase());
+    return name;
+};
+
+// Revoking right after click() can cut a large download short.
+const REVOKE_DOWNLOAD_AFTER_MS = 60_000;
+
 const downloadUrl = (url: string, filename: string) => {
     const link = document.createElement("a");
     link.href = url;
@@ -27,7 +44,7 @@ export const useSandboxQueue = () => {
     const selectedItemId = ref<string | null>(null);
     const selectedItem = computed(() => items.value.find((i) => i.id === selectedItemId.value) || null);
     /** True while the selected image is being processed. */
-    const isProcessing = ref(false);
+    const isProcessing = computed(() => selectedItem.value?.status === "processing");
 
     const options = ref<ImageOptions>(defaultSandboxOptions());
     const autoApply = ref(false);
@@ -35,6 +52,21 @@ export const useSandboxQueue = () => {
 
     let processDebounceTimeout: ReturnType<typeof setTimeout> | null = null;
     let isQueueProcessing = false;
+
+    // Each item's current run. Queuing an item again, replacing its file or
+    // removing it starts a new run (or ends it), so a result that comes back
+    // for an older run is dropped instead of overwriting the newer one.
+    const runIds = new Map<string, number>();
+    let lastRunId = 0;
+    const startRun = (id: string) => runIds.set(id, ++lastRunId);
+
+    /** The options each item's shown result was made with, as sanitized JSON. */
+    const appliedOptions = new Map<string, string>();
+    const currentOptionsKey = () => JSON.stringify(sanitize(options.value));
+    const hasStaleResults = () => {
+        const key = currentOptionsKey();
+        return items.value.some((item) => appliedOptions.has(item.id) && appliedOptions.get(item.id) !== key);
+    };
 
     const clearDebounce = () => {
         if (processDebounceTimeout) {
@@ -57,13 +89,17 @@ export const useSandboxQueue = () => {
         revokeUrls();
     });
 
-    const processSingleItem = async (item: BatchImageItem) => {
-        if (!item.originalBuffer) return;
+    /** Processes an item; returns false when its run went stale meanwhile and the result was dropped. */
+    const processSingleItem = async (item: BatchImageItem, buffer: Uint8Array) => {
+        const run = runIds.get(item.id);
         const startTime = performance.now();
         const requested = sanitize(options.value);
-        const result = await process(item.originalBuffer, requested);
+        const result = await process(buffer, requested);
         const duration = performance.now() - startTime;
+        // No Blob URL is made for a stale result, so there is nothing to release.
+        if (runIds.get(item.id) !== run) return false;
 
+        appliedOptions.set(item.id, JSON.stringify(requested));
         if (item.processedUrl) {
             URL.revokeObjectURL(item.processedUrl);
         }
@@ -77,6 +113,7 @@ export const useSandboxQueue = () => {
             size: result.bytes.length,
             savings: ((result.bytes.length - origSize) / origSize) * 100,
         };
+        return true;
     };
 
     /** Processes pending items one by one until none is left. */
@@ -86,28 +123,26 @@ export const useSandboxQueue = () => {
 
         try {
             while (true) {
-                const pendingItem = items.value.find((item) => item.status === "pending");
-                if (!pendingItem) break;
+                // An item still being read and probed is queued by its own load.
+                const pendingItem = items.value.find(
+                    (item) => item.status === "pending" && item.originalBuffer && item.metadata,
+                );
+                if (!pendingItem?.originalBuffer) break;
 
+                const run = runIds.get(pendingItem.id);
                 pendingItem.status = "processing";
-                if (selectedItemId.value === pendingItem.id) {
-                    isProcessing.value = true;
-                }
-
                 try {
-                    await processSingleItem(pendingItem);
-                    pendingItem.status = "done";
+                    if (await processSingleItem(pendingItem, pendingItem.originalBuffer)) {
+                        pendingItem.status = "done";
+                    }
                 } catch (err: any) {
+                    if (runIds.get(pendingItem.id) !== run) continue;
                     console.error(`Error processing item ${pendingItem.id}:`, err);
                     pendingItem.status = "failed";
                     pendingItem.error = err.message || String(err);
-                } finally {
-                    if (selectedItemId.value === pendingItem.id) {
-                        isProcessing.value = false;
-                    }
                 }
             }
-            hasPendingChanges.value = false;
+            hasPendingChanges.value = hasStaleResults();
         } finally {
             isQueueProcessing = false;
         }
@@ -115,11 +150,17 @@ export const useSandboxQueue = () => {
 
     /** Reads and probes an item, then queues it for processing. */
     const loadAndProcessItem = async (item: BatchImageItem) => {
+        // Replacing the file or removing the item makes this load stale.
+        const file = item.file;
+        const isStale = () => item.file !== file || !items.value.includes(item);
+
         if (!item.originalBuffer) {
             try {
-                const buffer = await item.file.arrayBuffer();
+                const buffer = await file.arrayBuffer();
+                if (isStale()) return;
                 item.originalBuffer = new Uint8Array(buffer);
             } catch (err: any) {
+                if (isStale()) return;
                 console.error("Failed to read file buffer:", err);
                 item.error = t("wasm_sandbox.read_file_failed", { error: err.message || String(err) });
                 item.status = "failed";
@@ -130,8 +171,10 @@ export const useSandboxQueue = () => {
         if (!item.metadata && item.originalBuffer) {
             try {
                 const meta = await probe(item.originalBuffer);
-                item.metadata = { width: meta.width, height: meta.height, format: meta.format, size: item.file.size };
+                if (isStale()) return;
+                item.metadata = { width: meta.width, height: meta.height, format: meta.format, size: file.size };
             } catch (e: any) {
+                if (isStale()) return;
                 console.error("wasm-vips probe failed:", e);
                 item.error = t("wasm_sandbox.parse_meta_failed", { error: e.message || String(e) });
                 item.status = "failed";
@@ -144,11 +187,10 @@ export const useSandboxQueue = () => {
 
     const addFiles = (files: File[]) => {
         for (const file of files) {
-            const id = Math.random().toString(36).substring(2, 9);
+            const id = crypto.randomUUID();
             const url = URL.createObjectURL(file);
-            const baseName = file.name.substring(0, file.name.lastIndexOf("."));
 
-            const newItem: BatchImageItem = {
+            items.value.push({
                 id,
                 file,
                 originalUrl: url,
@@ -159,10 +201,11 @@ export const useSandboxQueue = () => {
                 metrics: null,
                 error: "",
                 status: "pending",
-                customFilename: `${baseName}-processed`,
-            };
-
-            items.value.push(newItem);
+                customFilename: `${stemOf(file.name)}-processed`,
+            });
+            // The reactive copy, so the load's updates reach the view.
+            const newItem = items.value[items.value.length - 1]!;
+            startRun(id);
             if (!selectedItemId.value) {
                 selectedItemId.value = id;
             }
@@ -178,8 +221,8 @@ export const useSandboxQueue = () => {
         if (!activeItem) return;
 
         revokeItemUrls(activeItem);
-
-        const baseName = file.name.substring(0, file.name.lastIndexOf("."));
+        startRun(activeItem.id);
+        appliedOptions.delete(activeItem.id);
 
         activeItem.file = file;
         activeItem.originalUrl = URL.createObjectURL(file);
@@ -190,7 +233,7 @@ export const useSandboxQueue = () => {
         activeItem.metrics = null;
         activeItem.error = "";
         activeItem.status = "pending";
-        activeItem.customFilename = `${baseName}-processed`;
+        activeItem.customFilename = `${stemOf(file.name)}-processed`;
 
         loadAndProcessItem(activeItem);
     };
@@ -201,6 +244,8 @@ export const useSandboxQueue = () => {
         const item = items.value[idx];
         if (!item) return;
         revokeItemUrls(item);
+        runIds.delete(id);
+        appliedOptions.delete(id);
         items.value.splice(idx, 1);
 
         if (selectedItemId.value === id) {
@@ -221,7 +266,10 @@ export const useSandboxQueue = () => {
 
     /** Empties the queue and restores the default options. */
     const reset = () => {
+        clearDebounce();
         revokeUrls();
+        runIds.clear();
+        appliedOptions.clear();
         items.value = [];
         selectedItemId.value = null;
         options.value = defaultSandboxOptions();
@@ -231,6 +279,9 @@ export const useSandboxQueue = () => {
 
     const reprocessAllItems = () => {
         items.value.forEach((item) => {
+            // Items still loading are queued by their load, with the options current then.
+            if (!item.originalBuffer || !item.metadata) return;
+            startRun(item.id);
             item.status = "pending";
         });
         triggerQueueProcessing();
@@ -252,7 +303,6 @@ export const useSandboxQueue = () => {
     };
 
     const runManualProcess = async () => {
-        if (isQueueProcessing) return;
         reprocessAllItems();
         hasPendingChanges.value = false;
     };
@@ -260,7 +310,7 @@ export const useSandboxQueue = () => {
     watch(
         options,
         () => {
-            hasPendingChanges.value = true;
+            hasPendingChanges.value = hasStaleResults();
             if (autoApply.value) {
                 debouncedProcess();
             }
@@ -280,12 +330,13 @@ export const useSandboxQueue = () => {
     const downloadAll = async () => {
         const { zipSync } = await import("fflate");
         const files: Record<string, Uint8Array> = {};
+        const taken = new Set<string>();
 
         for (const item of items.value) {
             if (item.processedBlob && item.status === "done") {
                 const buffer = new Uint8Array(await item.processedBlob.arrayBuffer());
                 const ext = extensionFor(item.processedFormat || options.value.format);
-                files[`${item.customFilename || "processed"}.${ext}`] = buffer;
+                files[uniqueName(taken, item.customFilename || "processed", ext)] = buffer;
             }
         }
 
@@ -294,7 +345,7 @@ export const useSandboxQueue = () => {
         const zipped = zipSync(files);
         const zipUrl = URL.createObjectURL(new Blob([zipped], { type: "application/zip" }));
         downloadUrl(zipUrl, "transcoded-images.zip");
-        URL.revokeObjectURL(zipUrl);
+        setTimeout(() => URL.revokeObjectURL(zipUrl), REVOKE_DOWNLOAD_AFTER_MS);
     };
 
     return {
