@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"transcoder/server/internal/models"
 	"transcoder/server/internal/services/auth"
@@ -46,7 +47,9 @@ func TestAuthHandlerSessionAndOAuthRedirects(t *testing.T) {
 
 	do := func(req *http.Request) (*http.Response, string) {
 		t.Helper()
-		res, err := app.Test(req)
+		// bcrypt runs several times slower under -race; the default 1s
+		// timeout fails on a loaded machine.
+		res, err := app.Test(req, fiber.TestConfig{Timeout: 10 * time.Second})
 		if err != nil {
 			t.Fatal(err)
 		}
