@@ -169,8 +169,8 @@ const handleTuneRetry = () => {
 
                     <div class="p-2.5 rounded-lg bg-surface-2 border border-hairline space-y-0.5">
                         <span class="text-[10px] text-ink-subtle uppercase font-semibold font-mono">可否直接重试</span>
-                        <p class="text-xs font-bold font-mono" :class="diagnostic?.retryable ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'">
-                            {{ diagnostic?.retryable ? '建议重试' : '建议调参' }}
+                        <p class="text-xs font-bold font-mono" :class="diagnostic?.retryable === true ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'">
+                            {{ diagnostic?.retryHint ?? '-' }}
                         </p>
                     </div>
 

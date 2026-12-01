@@ -119,6 +119,8 @@ Redis 只负责投递；执行所有权、超时与重试都由数据库决定�
 
 orchestrator 自己还会写入两种错误码：`execution_timeout`（租约到期或超过执行上限，可重试）与 `cancelled`。
 
+这些码与 orchestrator 的码一起列在 `server/internal/api/errorcodes`（job 的 `error_code` 会经 API 交给客户端），测试检查它与 `compute/worker/src/error.rs` 和 orchestrator 写入的码一致；Web 端的诊断由它生成的表驱动。新增错误码要先加进这张表。
+
 ## 取消
 
 `cancel:attempt:<attempt_id>` 存在（24 小时过期）表示该 attempt 应放弃：attempt 被取消、租约过期被放弃，或已经完成（防止它的其他副本覆盖已发布的产物）。worker 在开始前与执行中每 3 秒检查一次；发现后不上传、不回报。

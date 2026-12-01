@@ -10,6 +10,15 @@ export const enum TaskStatus {
     PARTIALLY_FAILED = "PARTIALLY_FAILED",
 }
 
+/** A job's status; a job is never PARTIALLY_FAILED. */
+export const enum JobStatus {
+    PENDING = "PENDING",
+    PROCESSING = "PROCESSING",
+    COMPLETED = "COMPLETED",
+    FAILED = "FAILED",
+    CANCELLED = "CANCELLED",
+}
+
 export interface Base {
     id: string;
     created_at: string;
@@ -26,6 +35,15 @@ export interface File extends Base {
     owner_id: string;
     /** When retention removes the file; set by the lifecycle sweep. */
     expires_at?: string;
+    upload_id?: string;
+    upload_expires_at?: string;
+    uploaded_at?: string;
+    /** SHA-256 of the content, hex. */
+    hash?: string;
+    /** Where a source given as a URL was fetched from. */
+    source_url?: string;
+    width: number;
+    height: number;
 }
 
 export interface CompressionTarget {
@@ -45,7 +63,7 @@ export interface CompressionStats {
 }
 
 export interface Job extends Base {
-    status: TaskStatus;
+    status: JobStatus;
     operation: string;
     output_index?: number;
     output_name?: string;
@@ -86,22 +104,6 @@ export interface Workflow extends Base {
     name: string;
     outputs: WorkflowOutput[];
     owner_id: string;
-}
-
-export interface TaskListItem {
-    id: string;
-    status: TaskStatus;
-    created_at: string;
-    updated_at: string;
-    file_count: number;
-    completed_count: number;
-    failed_count: number;
-    progress: number;
-    summary_label: string;
-    media_flow: {
-        source: 'image' | 'video' | 'mixed' | 'unknown';
-        target: 'image' | 'video' | 'mixed' | 'unknown';
-    };
 }
 
 export interface TaskStats {

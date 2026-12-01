@@ -35,7 +35,7 @@ const progress = computed(() => {
 
 // Failed jobs grouped by diagnosed error code.
 const failedSummary = computed(() => {
-    const counts: Record<string, { code: string; title: string; count: number; badgeClass: string; retryable: boolean }> = {}
+    const counts: Record<string, { code: string; title: string; count: number; badgeClass: string }> = {}
     for (const job of props.task.jobs ?? []) {
         if (job.status === 'FAILED') {
             const diag = getErrorDiagnostic(job.error_code, job.error_message)
@@ -45,7 +45,6 @@ const failedSummary = computed(() => {
                     title: diag.title,
                     count: 1,
                     badgeClass: diag.badgeClass,
-                    retryable: diag.retryable,
                 }
             } else {
                 const item = counts[diag.code]

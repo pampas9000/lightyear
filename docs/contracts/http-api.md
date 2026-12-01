@@ -81,18 +81,18 @@ OAuth 只按 `(provider, provider_account_id)` 找已绑定的用户，从不按
 - `items` 按创建时间倒序，没有数据时是空数组；`total` 是所有页的总数，与当前页无关。
 - 只属于某个资源的完整集合（如一次分片上传的 `parts`）不是列表接口，随资源一次返回、不分页。
 
-响应里的时间都是 RFC 3339 的 UTC 时间（以 `Z` 结尾）。响应码定义在 `server/internal/api/response/codes.go`。service 错误到状态码、码与 `details` 的映射只有一份（`server/internal/api/apierr`），`/api`、`/v1` 与 `/mcp` 共用，所以同一个错误在三处得到相同的状态码与码：
+响应里的时间都是 RFC 3339 的 UTC 时间（以 `Z` 结尾）。响应码定义在 `server/internal/api/response/codes.go`；每个错误码的 HTTP 状态、类别与是否可重试列在 `server/internal/api/errorcodes`，测试保证它与实际发出的状态和码一致，Web 端的 `web/app/lib/types/error-codes.ts` 由它生成（`task gen:types`，过时时 `task check` 失败）。service 错误到状态码、码与 `details` 的映射只有一份（`server/internal/api/apierr`），`/api`、`/v1` 与 `/mcp` 共用，所以同一个错误在三处得到相同的状态码与码：
 
 | 类别 | 码 |
 | :--- | :--- |
 | 成功 | `ok`（所有成功响应都用它） |
-| 请求与校验 | `error.request.invalid`、`error.body.invalid`、`error.body.too_large`、`error.param.invalid`、`error.param.required`、`error.param.malformed` |
+| 请求与校验 | `error.request.invalid`、`error.body.invalid`、`error.body.too_large`、`error.param.invalid`、`error.param.required` |
 | 路由 | `error.route.not_found`、`error.route.method_not_allowed` |
 | 认证 | `error.auth.unauthorized`、`error.auth.forbidden`、`error.auth.invalid_credentials`、`error.auth.origin_rejected`（仅 `/api`）、`error.auth.insufficient_scope`（仅 `/v1`） |
 | 资源 | `error.job.not_found`、`error.task.not_found`、`error.file.not_found`、`error.workflow.not_found`、`error.api_key.not_found`、`error.user.already_exists`、`error.file.gone`（文件已过期或已删除） |
 | 冲突 | `error.api_key.limit_reached`、`error.idempotency.conflict`、`error.task.conflict`、`error.file.conflict` |
 | 限额 | `error.quota.exceeded`（见[用量与配额](#用量与配额)）、`error.rate_limit.exceeded`（仅 `/v1`，见[限流](#限流)） |
-| 基础设施 | `error.database.unavailable`、`error.queue.unavailable`、`error.internal` |
+| 基础设施 | `error.internal` |
 
 ## 任务
 

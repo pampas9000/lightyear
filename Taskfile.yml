@@ -113,6 +113,7 @@ tasks:
       - UPDATE_SCHEMAS=1 cargo test -q -p compute-types json_schema_is_up_to_date
       - 'bunx json-schema-to-typescript@16.0.0 -i docs/contracts/schemas/image-options.schema.json -o web/app/lib/types/image-options.ts --bannerComment "/* Generated from docs/contracts/schemas/image-options.schema.json by: task gen:types. Do not edit. */"'
       - cp docs/contracts/schemas/image-options.schema.json server/internal/imageoptions/image-options.schema.json
+      - cd server && go run ./cmd/errorcodes > ../web/app/lib/types/error-codes.ts
 
   check:contracts:
     desc: "检查 ImageOptions 的 JSON Schema 与 TS 类型是否为最新"
@@ -124,6 +125,10 @@ tasks:
         diff -u web/app/lib/types/image-options.ts "$tmp/image-options.ts" || { echo "TS types are stale; run: task gen:types"; exit 1; }
       - |
         cmp docs/contracts/schemas/image-options.schema.json server/internal/imageoptions/image-options.schema.json || { echo "Go copy of the schema is stale; run: task gen:types"; exit 1; }
+      - |
+        tmp=$(mktemp -d)
+        (cd server && go run ./cmd/errorcodes) > "$tmp/error-codes.ts"
+        diff -u web/app/lib/types/error-codes.ts "$tmp/error-codes.ts" || { echo "Error-code table is stale; run: task gen:types"; exit 1; }
 
   check:web:
     desc: "运行 Web 前端 Nuxt / Vue 静态类型检查"

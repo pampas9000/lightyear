@@ -20,7 +20,6 @@ const (
 	CodeBodyInvalid    ResponseCode = "error.body.invalid"
 	CodeParamInvalid   ResponseCode = "error.param.invalid"
 	CodeParamRequired  ResponseCode = "error.param.required"
-	CodeParamMalformed ResponseCode = "error.param.malformed"
 	// CodeBodyTooLarge: the request body exceeds the server's body limit.
 	CodeBodyTooLarge ResponseCode = "error.body.too_large"
 	// CodeRouteNotFound: no route matches the path.
@@ -40,7 +39,6 @@ const (
 	CodeJobNotFound      ResponseCode = "error.job.not_found"
 	CodeTaskNotFound     ResponseCode = "error.task.not_found"
 	CodeUserExists       ResponseCode = "error.user.already_exists"
-	CodeQueueEnqueueFail ResponseCode = "error.queue.enqueue_failed"
 	CodeFileNotFound     ResponseCode = "error.file.not_found"
 	CodeWorkflowNotFound ResponseCode = "error.workflow.not_found"
 	CodeAPIKeyNotFound   ResponseCode = "error.api_key.not_found"
@@ -60,7 +58,5 @@ const (
 	CodeRateLimited ResponseCode = "error.rate_limit.exceeded"
 
 	// Infrastructure / server errors.
-	CodeDatabaseUnavailable ResponseCode = "error.database.unavailable"
-	CodeQueueUnavailable    ResponseCode = "error.queue.unavailable"
-	CodeInternal            ResponseCode = "error.internal"
+	CodeInternal ResponseCode = "error.internal"
 )
