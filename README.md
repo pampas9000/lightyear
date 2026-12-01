@@ -15,8 +15,8 @@ web ──HTTP──▶ API (Go) ──▶ PostgreSQL (source of truth) ◀─�
 browser ──Web Worker──▶ wasm-vips (same libvips; AVIF/HEIF and JXL modules loaded on demand)
 ```
 
-- `server`: Fiber v3 HTTP API and the orchestrator. PostgreSQL owns all state; the orchestrator claims due jobs from the database, writes an attempt (which doubles as the outbox), and publishes it to Redis. Leases on attempts recover lost messages and dead workers.
-- `compute`: `compute-types` defines `ImageOptions` and the queue protocol; `compute-imageops` maps options onto libvips and guards inputs (pixel limits, untrusted loaders, PQ/HLG rejection); `compute-worker` is a stateless Redis/S3 consumer.
+- `server`: Fiber v3 HTTP API and the orchestrator. PostgreSQL owns all state; the orchestrator claims due jobs from the database and, in the same transaction, writes an attempt and its dispatch to the `outbox_messages` table, which is sent to Redis after commit (a relay loop resends what was not sent). Leases on attempts recover lost messages and dead workers.
+- `compute`: `compute-types` defines `ImageOptions` and the queue protocol; `compute-imageops` maps options onto libvips and guards inputs (pixel limits, untrusted loaders, PQ/HLG rejection); `compute-optimize` searches quality or distance to meet a compression `target`; `compute-worker` is a stateless Redis/S3 consumer that runs each job's computation in a child process.
 - `web`: Nuxt 4 console. Business requests are proxied to the API; the sandbox runs `app/lib/vips-ops.ts`, a line-by-line twin of `compute-imageops`, in a Web Worker.
 
 ## Browser sandbox
@@ -47,8 +47,8 @@ Run `task migrate` again after pulling a model change. After an incompatible sch
 ## Repository layout
 
 ```text
-server/    Go: cmd/{api,worker,migrate}, internal/{api,imageoptions,models,schema,services,task}
-compute/   Rust: crates/types, crates/imageops, worker
+server/    Go: cmd/{api,worker,migrate}, internal/{api,compression,imageoptions,models,schema,services,task}
+compute/   Rust: crates/types, crates/imageops, crates/optimize, worker
 web/       Nuxt 4 app (app/ directory); sandbox on wasm-vips
 docs/      VitePress site; contracts/ holds the JSON Schema and shared fixtures
 scripts/   consistency test and image fixtures

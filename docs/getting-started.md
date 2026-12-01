@@ -57,6 +57,7 @@ go run ./server/cmd/migrate -reset     # 删除全部应用表后重建，数据
 │   ├── cmd/migrate/            # 建表；-reset 重建
 │   └── internal/
 │       ├── api/                # 路由、handlers、中间件、响应封装
+│       ├── compression/        # 压缩目标 target、多输出、搜索任务的产物键
 │       ├── imageoptions/       # ImageOptions 的 Go 镜像、规范化、产物键
 │       ├── models/ schema/     # GORM 模型与迁移
 │       ├── services/           # auth / task / job / workflow / orchestrator / storage
@@ -65,6 +66,7 @@ go run ./server/cmd/migrate -reset     # 删除全部应用表后重建，数据
 ├── compute/                    # Rust
 │   ├── crates/types/           # compute-types：ImageOptions 唯一定义、队列协议
 │   ├── crates/imageops/        # compute-imageops：libvips 处理核心
+│   ├── crates/optimize/        # compute-optimize：为压缩目标搜索 quality / distance
 │   └── worker/                 # compute-worker：Redis/S3 消费者
 ├── web/                        # Nuxt 4（app/ 目录结构），沙盒用 wasm-vips
 ├── docs/                       # 本文档站（VitePress）；contracts/ 下有 Schema 与 fixtures

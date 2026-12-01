@@ -16,8 +16,9 @@ A change on the left is incomplete until the right is done in the same commit.
 | Change | Also do |
 | :--- | :--- |
 | `compute/crates/types/src/image_options.rs` | `task gen:types`; update `docs/contracts/fixtures/image-options.json` and the Go mirror `server/internal/imageoptions`; update `docs/contracts/image-options.md` |
-| Defaults or canonicalization of `ImageOptions` | Bump the `image-options/vN` prefix of the artifact key, or old outputs get reused |
-| `protocol.rs` or `server/internal/task/queue.go` | Change the other side and `docs/contracts/fixtures/{dispatch,results}-v2.json` |
+| Defaults or canonicalization of `ImageOptions` | Bump both artifact key prefixes, `image-options/vN` (`server/internal/imageoptions`) and `compression-target/vN` (`server/internal/compression`), or old outputs get reused |
+| The target search in `compute/crates/optimize`, or what a `target` means | Bump the `compression-target/vN` prefix in `server/internal/compression`, or old search results get reused |
+| `protocol.rs` or `server/internal/task/queue.go` | Change the other side and `docs/contracts/fixtures/{dispatch,dispatch-target,dispatch-url,results}-v2.json` |
 | `compute/crates/imageops` | Mirror it in `web/app/lib/vips-ops.ts` (or the reverse), then run `task test:consistency` |
 | Models in `server/internal/models` | Check `server/internal/schema` (drops and enums) and the data model in `docs/architecture/overview.md` |
 | i18n text | All six files in `web/i18n/locales` |
