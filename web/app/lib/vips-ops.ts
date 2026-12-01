@@ -46,25 +46,151 @@ export function errorMessage(err: unknown): string {
     return typeof message === 'string' ? message : String(err)
 }
 
-/** CICP transfer 16 (PQ) / 18 (HLG): libvips would write these as sRGB. */
+/** CICP transfer characteristics: SMPTE ST 2084 (PQ) and ARIB STD-B67 (HLG). */
+const HDR_TRANSFERS = [16, 18]
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+
+/**
+ * Whether the source carries a PQ or HLG transfer, which libvips would write
+ * back as sRGB. Reads only the structure that carries it: the PNG `cICP`
+ * chunk, and the HEIF `colr` (`nclx`) property of the primary item. Mirrors
+ * compute/crates/imageops/src/probe.rs; keep the two in step.
+ */
 export function hasHdrTransfer(input: Uint8Array, loader: string): boolean {
-    const find = (needle: string) => {
-        const n = new TextEncoder().encode(needle)
-        outer: for (let i = 0; i + n.length <= input.length; i++) {
-            for (let j = 0; j < n.length; j++) if (input[i + j] !== n[j]) continue outer
-            return i + n.length
-        }
-        return -1
-    }
-    let transfer = -1
+    let transfers: number[] = []
     if (loader.startsWith('heifload')) {
-        const at = find('colrnclx')
-        if (at >= 0 && at + 4 <= input.length) transfer = (input[at + 2]! << 8) | input[at + 3]!
+        transfers = heifTransfers(input)
     } else if (loader.startsWith('pngload')) {
-        const at = find('cICP')
-        if (at >= 0 && at + 1 < input.length) transfer = input[at + 1]!
+        const transfer = pngTransfer(input)
+        if (transfer !== undefined) transfers = [transfer]
     }
-    return transfer === 16 || transfer === 18
+    return transfers.some((t) => HDR_TRANSFERS.includes(t))
+}
+
+/**
+ * The transfer of the `cICP` chunk: primaries u8, transfer u8, matrix u8,
+ * range u8. The chunk must precede `IDAT`, so the walk stops there.
+ */
+function pngTransfer(input: Uint8Array): number | undefined {
+    if (input.length < 8 || PNG_SIGNATURE.some((b, i) => input[i] !== b)) return undefined
+    let rest = input.subarray(8)
+    for (;;) {
+        // Length u32, type, data, CRC u32.
+        const length = readU32(rest, 0)
+        if (length === undefined || rest.length < 8) return undefined
+        const kind = fourCC(rest, 4)
+        const end = length + 12
+        if (end > rest.length) return undefined
+        const data = rest.subarray(8, end - 4)
+        if (kind === 'cICP') return data[1]
+        if (kind === 'IDAT' || kind === 'IEND') return undefined
+        rest = rest.subarray(end)
+    }
+}
+
+/**
+ * The transfers of the `colr` boxes of type `nclx` in `meta/iprp/ipco` that
+ * belong to the primary item (`pitm`, through `ipma`); of all of them when
+ * the file does not say which properties the primary item has.
+ */
+function heifTransfers(input: Uint8Array): number[] {
+    // `meta` is a full box: version and flags come first.
+    const meta = child(input, 'meta')?.subarray(4)
+    const iprp = meta && child(meta, 'iprp')
+    const ipco = iprp && child(iprp, 'ipco')
+    if (!meta || !iprp || !ipco) return []
+    const primary = primaryProperties(meta, iprp)
+    const transfers: number[] = []
+    // `ipma` numbers the properties from 1.
+    boxes(ipco).forEach(([kind, body], i) => {
+        if (primary && !primary.includes(i + 1)) return
+        if (kind !== 'colr' || body.length < 4 || fourCC(body, 0) !== 'nclx') return
+        // nclx: primaries u16, transfer u16, matrix u16, full range bit.
+        const transfer = readU16(body, 6)
+        if (transfer !== undefined) transfers.push(transfer)
+    })
+    return transfers
+}
+
+/**
+ * The `ipco` indices (from 1) associated with the primary item, or undefined
+ * when `pitm` or the item's `ipma` entry is missing.
+ */
+function primaryProperties(meta: Uint8Array, iprp: Uint8Array): number[] | undefined {
+    const pitm = child(meta, 'pitm')
+    const ipma = child(iprp, 'ipma')
+    if (!pitm || !ipma || pitm.length < 1 || ipma.length < 4) return undefined
+    const primary = pitm[0] === 0 ? readU16(pitm, 4) : readU32(pitm, 4)
+    if (primary === undefined) return undefined
+    const version = ipma[0]!
+    const wideIndices = (ipma[3]! & 1) === 1
+    const entries = readU32(ipma, 4)
+    if (entries === undefined) return undefined
+    let at = 8
+    for (let e = 0; e < entries; e++) {
+        const item = version < 1 ? readU16(ipma, at) : readU32(ipma, at)
+        at += version < 1 ? 2 : 4
+        const count = ipma[at]
+        at += 1
+        if (item === undefined || count === undefined) return undefined
+        const indices: number[] = []
+        for (let k = 0; k < count; k++) {
+            // The top bit marks the property essential.
+            const index = wideIndices ? readU16(ipma, at) : ipma[at]
+            at += wideIndices ? 2 : 1
+            if (index === undefined) return undefined
+            indices.push(index & (wideIndices ? 0x7fff : 0x7f))
+        }
+        if (item === primary) return indices
+    }
+    return undefined
+}
+
+/** The body of the first box of type `kind` among the boxes in `bytes`. */
+function child(bytes: Uint8Array, kind: string): Uint8Array | undefined {
+    return boxes(bytes).find(([k]) => k === kind)?.[1]
+}
+
+/**
+ * The ISOBMFF boxes laid end to end in `bytes`, as [type, body], up to the
+ * first one that does not fit.
+ */
+function boxes(bytes: Uint8Array): [string, Uint8Array][] {
+    const found: [string, Uint8Array][] = []
+    let rest = bytes
+    for (;;) {
+        const size32 = readU32(rest, 0)
+        if (size32 === undefined || rest.length < 8) return found
+        let header = 8
+        let size = size32
+        if (size32 === 0) {
+            // Extends to the end of the enclosing data.
+            size = rest.length
+        } else if (size32 === 1) {
+            const high = readU32(rest, 8)
+            const low = readU32(rest, 12)
+            if (high === undefined || low === undefined) return found
+            header = 16
+            size = high * 2 ** 32 + low
+        }
+        if (size < header || size > rest.length) return found
+        found.push([fourCC(rest, 4), rest.subarray(header, size)])
+        rest = rest.subarray(size)
+    }
+}
+
+function fourCC(bytes: Uint8Array, offset: number): string {
+    return String.fromCharCode(...bytes.subarray(offset, offset + 4))
+}
+
+function readU16(bytes: Uint8Array, offset: number): number | undefined {
+    if (offset + 2 > bytes.length) return undefined
+    return (bytes[offset]! << 8) | bytes[offset + 1]!
+}
+
+function readU32(bytes: Uint8Array, offset: number): number | undefined {
+    if (offset + 4 > bytes.length) return undefined
+    return ((bytes[offset]! << 24) >>> 0) + ((bytes[offset + 1]! << 16) | (bytes[offset + 2]! << 8) | bytes[offset + 3]!)
 }
 
 export function probe(vips: Vips, input: Uint8Array): Probe {

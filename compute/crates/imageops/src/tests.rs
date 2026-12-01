@@ -398,6 +398,7 @@ fn hdr_transfer_sources_are_rejected_instead_of_mislabeled() {
         "quality/hdr_pq_10bit.avif",
         "quality/hdr_hlg_10bit.avif",
         "external/aom_seine_hdr_rec2020.avif",
+        "external/aom_seine_hdr_gainmap_srgb.avif",
     ] {
         let err = process(
             &fixture(path),
@@ -406,6 +407,22 @@ fn hdr_transfer_sources_are_rejected_instead_of_mislabeled() {
         )
         .unwrap_err();
         assert!(matches!(err, Error::Unsupported(_)), "{path}: {err}");
+    }
+}
+
+#[test]
+fn hdr_bytes_in_exif_do_not_make_a_source_hdr() {
+    for path in [
+        "quality/sdr_exif_hdr_bytes.png",
+        "quality/sdr_exif_hdr_bytes.avif",
+    ] {
+        let input = fixture(path);
+        // The fixture is only useful while it holds the bytes.
+        for needle in [b"cICP\x09\x10".as_slice(), b"colrnclx\x00\x09\x00\x10"] {
+            assert!(input.windows(needle.len()).any(|w| w == needle), "{path}");
+        }
+        process(&input, &opts(r#"{"format":"png"}"#), &Settings::default())
+            .unwrap_or_else(|e| panic!("{path}: {e}"));
     }
 }
 

@@ -56,6 +56,7 @@ API / MCP ─▶ API 服务 ─▶ Postgres（唯一事实来源）◀── Orc
 | 10.2 | 不限制 libavif 的最坏编码时间，保持 libavif 默认 | intrabc 在 speed 0–2 时开销大（2560×1392 截图 speed 1 为 16 秒，关闭 intrabc 为 4 秒，10 线程），但默认 speed 6 低于 1 秒，只有显式 `effort` 9–10 会进入这几档；超时由执行上限（12.2）兜底 |
 | 10.7 | worker 级开关 `WORKER_AVIF_ENCODER=libavif\|libvips`（默认 libavif）只用于回退与对比，不进 `ImageOptions`、不开放给用户 | 实测 libavif 在照片上与 libvips 持平、截图上更小，JXL 两条路径逐字节相同，让用户选只会多出更差或相同的选项 |
 | 12.9 | 每个 job 在 worker 自己启动的子进程里计算，取消或超出执行上限时杀掉整个进程组、等回收完再读下一条派发 | libvips 的 kill 标志停不下 libavif/aom 等编码器本身；端到端验证中一个被判超时的 AVIF 编码在后台又跑了 3 分 20 秒。代价是每个 job 多约 70 ms 的进程启动，需要时可预先启动下一个子进程 |
+| 2026-12-01 | HDR 探测按容器结构读取：PNG 逐块读到 `IDAT` 为止，只看 `cICP` 块；HEIF/AVIF 读 `meta` 里 `pitm` 指定的主图像，经 `ipma` 找到它在 `ipco` 里的 `colr`（`nclx`）。文件没写主图像或它的属性关联时，`ipco` 里任一 `nclx` 是 PQ/HLG 就拒绝。服务端与浏览器两份实现逐条对应 | 原先在整个文件里搜 `cICP`、`colrnclx` 子串，要扫最大 200 MB，Exif、XMP 或像素数据里碰巧出现这些字节时会误拒；不采用只取 `ipco` 里第一个 `nclx` 的做法，因为带 gain map 等多图像的文件里，第一个属性不一定属于 libvips 解码的主图像；结构缺失时宁可多拒绝，也不把 PQ/HLG 当 sRGB 输出 |
 
 ## 浏览器沙盒
 

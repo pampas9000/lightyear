@@ -14,7 +14,7 @@
 
 拒绝 PQ/HLG 的原因：libvips 读取 HEIF/AVIF 与 PNG 时不保留 CICP，PQ/HLG 码值会被当成 sRGB 写出，产物"成功"但颜色完全错误。在有色调映射之前，明确报错比静默出错好。
 
-探测方式是读取容器里第一个 `colr`/`nclx` box（或 PNG `cICP` chunk）的传递函数字段，不解析 item 关系。
+探测只读取携带传递函数的结构：PNG 逐块读到 `IDAT` 为止，只看 `cICP` 块；HEIF/AVIF 读取主图像（`pitm`）经 `ipma` 关联到的 `colr`（`nclx`）属性；文件没写这些关联时，看 `ipco` 里所有的 `nclx`。Exif、XMP 或像素数据里碰巧出现的相同字节不影响判断。
 
 ## 像素上限
 

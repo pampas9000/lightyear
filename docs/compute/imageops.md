@@ -10,7 +10,7 @@
 process(input, options, limits)
  1. 规范化参数（填默认值，非法参数 → Invalid）
  2. 只读文件头：识别格式、宽高；宽高为 0，或源图、按缩放参数算出的输出超过像素上限 → Unsupported
- 3. HDR 探测：HEIF/AVIF nclx 或 PNG cICP 的传递函数为 PQ/HLG → Unsupported
+ 3. HDR 探测：HEIF/AVIF 主图像的 nclx 或 PNG cICP 块的传递函数为 PQ/HLG → Unsupported
  4. 记录是否带 gain map（UltraHDR JPEG）
  5. 旁路：JPEG（含 UltraHDR）→ JXL 无损且不缩放、不转色 → cjxl 直接转码 DCT 系数；
     保留元数据时附带重构数据（可逐字节还原）

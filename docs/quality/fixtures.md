@@ -6,13 +6,13 @@
 | :--- | :--- | :--- |
 | `cargo test -p compute-imageops` | 逐项行为（几何、转正、ICC、位深、alpha、元数据、gain map、HDR 拒绝、上限、JPEG→JXL 还原） | 读回产物，检查头信息与像素属性 |
 | `task test:fixtures` | 全部素材 × 六种输出格式 | 只有带 PQ/HLG 标记的 4 个素材被拒绝，其余必须成功 |
-| `task test:consistency` | 服务端与浏览器实现，27 组素材 × 参数 | 格式、尺寸、通道、位深、ICC/Exif/gain map 一致，像素平均差 ≤ 1.5（0–255）；浏览器已知缺口按预期失败处理 |
+| `task test:consistency` | 服务端与浏览器实现，`scripts/consistency.ts` 中列出的素材 × 参数 | 格式、尺寸、通道、位深、ICC/Exif/gain map 一致，像素平均差 ≤ 1.5（0–255）；浏览器已知缺口按预期失败处理 |
 
 测试依赖的工具缺失时直接失败，不跳过：`cjxl`/`djxl`（JPEG→JXL 逐字节还原）、Node ≥ 23.6（一致性测试）。
 
 ## 合成素材 `quality/`
 
-由 `scripts/fixtures/generate_quality_fixtures.sh` 生成（需要 `magick`、`vips`、`avifenc`），文件已提交，只有修改素材时才需要重新运行。
+由 `scripts/fixtures/generate_quality_fixtures.sh` 生成（需要 `magick`、`vips`、`avifenc`、`python3`），文件已提交，只有修改素材时才需要重新运行。重新运行会改写 `magick` 生成的 PNG 里的时间戳（`tIME` 与 `date:*` 文本块），像素不变；只想新增素材时，把这些文件恢复成已提交的版本。
 
 | 素材 | 规格 | 用途 |
 | :--- | :--- | :--- |
@@ -25,6 +25,7 @@
 | `jxl_lossy_16bit.jxl` | 16-bit JXL | 高位深 JXL 输入 |
 | `avif_8bit_420_alpha.avif` | 8×8 半透明 | alpha 保留与 JPEG 铺白底 |
 | `hdr_pq_10bit.avif` · `hdr_hlg_10bit.avif` | 10-bit，CICP 9/16/9 与 9/18/9 | 必须被拒绝 |
+| `sdr_exif_hdr_bytes.avif` · `sdr_exif_hdr_bytes.png` | 8-bit SDR 棋盘，Exif 里含 PQ 的 `cICP` 字节（ImageDescription）与 `colr`/`nclx` 字节（UserComment）；PNG 由 AVIF 转出，Exif 在 `eXIf` 块里 | 不能被当成 HDR 拒绝：HDR 探测只读 PNG 的 `cICP` 块与 HEIF 主图像的 `colr` 属性 |
 
 ## 外部素材 `external/`
 
