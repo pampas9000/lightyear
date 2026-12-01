@@ -11,19 +11,23 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
+const web = pathToFileURL(join(root, 'web/package.json')).href
 
-// vips-ops.ts uses Nuxt's `~/` alias.
 registerHooks({
     resolve(specifier, context, next) {
+        // vips-ops.ts uses Nuxt's `~/` alias.
         if (specifier.startsWith('~/')) specifier = join(root, 'web/app', `${specifier.slice(2)}.ts`)
+        // wasm-vips is a dependency of web/, wherever the package manager put
+        // it; resolve it from there with Node's own conditions (node, import).
+        else if (specifier === 'wasm-vips') context = { ...context, parentURL: web }
         return next(specifier, context)
     },
 })
 
-const { default: Vips } = await import(join(root, 'web/node_modules/wasm-vips/lib/vips-node.mjs'))
+const { default: Vips } = await import('wasm-vips')
 const ops = await import(join(root, 'web/app/lib/vips-ops.ts'))
 
 type Options = Record<string, unknown> & { format: string }

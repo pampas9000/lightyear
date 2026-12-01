@@ -5,6 +5,11 @@ version: '3'
 # 开启彩色前缀模式：并发运行多任务时，每行日志都会带有醒目的彩色任务名称前缀，如 [api]、[orch]、[worker]、[web]
 output: prefixed
 
+vars:
+  # json-schema-to-typescript, pinned in the root package.json (bun install).
+  JSON2TS: ./node_modules/.bin/json2ts
+  TS_BANNER: '/* Generated from docs/contracts/schemas/image-options.schema.json by: task gen:types. Do not edit. */'
+
 tasks:
   default:
     desc: "默认任务：构建核心服务并运行单元测试"
@@ -111,24 +116,29 @@ tasks:
     desc: "由 ImageOptions JSON Schema 生成 Web 端 TS 类型，并复制一份给 Go（MCP 工具参数）"
     cmds:
       - UPDATE_SCHEMAS=1 cargo test -q -p compute-types json_schema_is_up_to_date
-      - 'bunx json-schema-to-typescript@16.0.0 -i docs/contracts/schemas/image-options.schema.json -o web/app/lib/types/image-options.ts --bannerComment "/* Generated from docs/contracts/schemas/image-options.schema.json by: task gen:types. Do not edit. */"'
+      - '{{.JSON2TS}} -i docs/contracts/schemas/image-options.schema.json -o web/app/lib/types/image-options.ts --bannerComment "{{.TS_BANNER}}"'
       - cp docs/contracts/schemas/image-options.schema.json server/internal/imageoptions/image-options.schema.json
       - cd server && go run ./cmd/errorcodes > ../web/app/lib/types/error-codes.ts
 
   check:contracts:
-    desc: "检查 ImageOptions 的 JSON Schema 与 TS 类型是否为最新"
+    desc: "检查 ImageOptions 的 JSON Schema、TS 类型、Go 副本与错误码表是否为最新，并让 Rust 与 Go 两侧都读一遍 docs/contracts/fixtures"
     cmds:
-      - cargo test -q -p compute-types json_schema_is_up_to_date
+      # compute-types: the schema is up to date, and the Rust side reads the fixtures.
+      - cargo test -q -p compute-types
       - |
         tmp=$(mktemp -d)
-        bunx json-schema-to-typescript@16.0.0 -i docs/contracts/schemas/image-options.schema.json -o "$tmp/image-options.ts" --bannerComment "/* Generated from docs/contracts/schemas/image-options.schema.json by: task gen:types. Do not edit. */"
+        trap 'rm -rf "$tmp"' EXIT
+        {{.JSON2TS}} -i docs/contracts/schemas/image-options.schema.json -o "$tmp/image-options.ts" --bannerComment "{{.TS_BANNER}}"
         diff -u web/app/lib/types/image-options.ts "$tmp/image-options.ts" || { echo "TS types are stale; run: task gen:types"; exit 1; }
       - |
         cmp docs/contracts/schemas/image-options.schema.json server/internal/imageoptions/image-options.schema.json || { echo "Go copy of the schema is stale; run: task gen:types"; exit 1; }
       - |
         tmp=$(mktemp -d)
+        trap 'rm -rf "$tmp"' EXIT
         (cd server && go run ./cmd/errorcodes) > "$tmp/error-codes.ts"
         diff -u web/app/lib/types/error-codes.ts "$tmp/error-codes.ts" || { echo "Error-code table is stale; run: task gen:types"; exit 1; }
+      # The Go side reads the same fixtures.
+      - go test -count=1 -run '^(TestSharedFixtureCases|TestDispatchFixtureRoundTrips|TestResultFixturesRoundTrip)$' ./server/internal/imageoptions ./server/internal/task
 
   check:web:
     desc: "运行 Web 前端 Nuxt / Vue 静态类型检查"
@@ -233,6 +243,9 @@ tasks:
       - cargo --version
       - task --version
       - node --version
+      # scripts/consistency.ts needs TypeScript type stripping and module.registerHooks.
+      - |
+        node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 23 || (a === 23 && b >= 6) ? 0 : 1)' || { echo "Node >= 23.6 is required"; exit 1; }
       - pkg-config --modversion vips
       - pkg-config --atleast-version=8.17 vips || { echo "libvips >= 8.17 is required"; exit 1; }
       - pkg-config --modversion libavif

@@ -7,10 +7,10 @@
         "build:web": "cd web && bun run build",
         "build:compute": "cargo build --workspace --release",
         "build:worker": "cargo build -p compute-worker --release",
-        "check:web": "cd web && bunx nuxt typecheck",
-        "test:web": "cd web && bunx nuxt typecheck",
-        "test:server": "go test ./server/...",
-        "test:compute": "cargo test --workspace",
+        "check:web": "task check:web",
+        "test:web": "task test:web",
+        "test:server": "task test:server",
+        "test:compute": "task test:compute",
         "docs:dev": "vitepress dev docs",
         "docs:build": "vitepress build docs",
         "docs:preview": "vitepress preview docs",
@@ -26,6 +26,7 @@
         "bun": ">=1.0.0"
     },
     "devDependencies": {
+        "json-schema-to-typescript": "16.0.0",
         "oxfmt": "^0.58.0",
         "oxlint": "^1.73.0",
         "vitepress": "^1.6.4"
