@@ -4,11 +4,11 @@ import (
 	"errors"
 	"strconv"
 
+	"transcoder/server/internal/api/apierr"
 	"transcoder/server/internal/api/middleware"
 	"transcoder/server/internal/api/response"
 	"transcoder/server/internal/models"
 	"transcoder/server/internal/services/upload"
-	"transcoder/server/internal/services/usage"
 
 	"github.com/gofiber/fiber/v3"
 )
@@ -40,29 +40,13 @@ type InitUploadRequest struct {
 	Hash     string `json:"hash"`
 }
 
-// respondUploadError maps upload service errors for both /api and /v1.
+// respondUploadError maps upload service errors as /v1 and /mcp do; a
+// request without a user is the session middleware's failure, not the client's.
 func respondUploadError(c fiber.Ctx, err error, action string) error {
-	switch {
-	case errors.Is(err, errNoUser):
+	if errors.Is(err, errNoUser) {
 		return respondNoUser(c)
-	case errors.Is(err, usage.ErrQuotaExceeded):
-		return response.RespondQuotaExceeded(c, err)
-	case errors.Is(err, upload.ErrInvalidSize):
-		return response.RespondErrorWithDetails(c, fiber.StatusBadRequest, response.CodeParamInvalid, err.Error(), response.ValidationDetail{Field: "size", Reason: "must be positive"})
-	case errors.Is(err, upload.ErrTooLarge):
-		return response.RespondErrorWithDetails(c, fiber.StatusBadRequest, response.CodeParamInvalid, err.Error(), response.ValidationDetail{Field: "size", Reason: "too large"})
-	case errors.Is(err, upload.ErrInvalidHash):
-		return response.RespondError(c, fiber.StatusBadRequest, response.CodeParamInvalid, err.Error())
-	case errors.Is(err, upload.ErrInvalidPart):
-		return response.RespondErrorWithDetails(c, fiber.StatusBadRequest, response.CodeParamInvalid, err.Error(), response.ValidationDetail{Field: "part_number", Reason: "out of range"})
-	case errors.Is(err, upload.ErrForbidden):
-		return response.RespondError(c, fiber.StatusForbidden, response.CodeForbidden, "Access denied to the specified upload.")
-	case errors.Is(err, upload.ErrNotFound):
-		return response.RespondError(c, fiber.StatusNotFound, response.CodeFileNotFound, "Upload not found.")
-	case errors.Is(err, upload.ErrNotMultipart), errors.Is(err, upload.ErrAlreadyUploaded), errors.Is(err, upload.ErrObjectMissing):
-		return response.RespondError(c, fiber.StatusConflict, response.CodeParamInvalid, err.Error())
 	}
-	return response.RespondInternal(c, "Failed to "+action+".", err)
+	return apierr.RespondUpload(c, err, action)
 }
 
 func (h *UploadHandler) InitUpload(c fiber.Ctx) error {
@@ -151,7 +135,7 @@ func (h *UploadHandler) ListParts(c fiber.Ctx) error {
 func (h *UploadHandler) SignPart(c fiber.Ctx) error {
 	number, err := strconv.ParseInt(c.Params("partNumber"), 10, 32)
 	if err != nil {
-		return response.RespondError(c, fiber.StatusBadRequest, response.CodeParamInvalid, "Invalid partNumber.")
+		return respondUploadError(c, upload.ErrInvalidPart, "sign part")
 	}
 	file, err := h.multipartFile(c, c.Query("key"))
 	if err != nil {

@@ -5,9 +5,9 @@ import (
 	"strconv"
 	"time"
 
+	"transcoder/server/internal/api/apierr"
 	"transcoder/server/internal/api/response"
 	"transcoder/server/internal/models"
-	"transcoder/server/internal/services/lifecycle"
 	"transcoder/server/internal/services/upload"
 
 	"github.com/gofiber/fiber/v3"
@@ -58,9 +58,6 @@ func (h *Handler) CreateUpload(c fiber.Ctx) error {
 	var req CreateUploadRequest
 	if err := decodeJSON(c.Body(), &req, false); err != nil {
 		return badBody(c, err)
-	}
-	if req.Filename == "" {
-		return response.RespondErrorWithDetails(c, fiber.StatusBadRequest, response.CodeParamRequired, "filename is required.", response.ValidationDetail{Field: "filename", Reason: "empty"})
 	}
 	res, err := h.uploads.Init(c.Context(), owner(c), upload.InitInput{
 		Filename: req.Filename, ContentType: req.ContentType, Size: req.Size, Hash: req.SHA256,
@@ -174,13 +171,8 @@ func (h *Handler) DeleteFile(c fiber.Ctx) error {
 		return badID(c, "id")
 	}
 	f, err := h.files.DeleteFile(c.Context(), owner(c), id)
-	switch {
-	case errors.Is(err, lifecycle.ErrFileNotFound):
-		return response.RespondError(c, fiber.StatusNotFound, response.CodeFileNotFound, "File not found.")
-	case errors.Is(err, lifecycle.ErrFileInUse):
-		return response.RespondError(c, fiber.StatusConflict, response.CodeFileConflict, err.Error())
-	case err != nil:
-		return internalError(c, "delete file", err)
+	if err != nil {
+		return apierr.RespondFile(c, err, "delete file")
 	}
 	return response.RespondSuccess(c, fiber.StatusOK, response.CodeOK, "File deleted.", newFile(f))
 }

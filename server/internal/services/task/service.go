@@ -58,6 +58,8 @@ var (
 	// ErrSourceUnavailable: a job to retry reads a source file that has
 	// expired or was deleted.
 	ErrSourceUnavailable = errors.New("source file has expired or was deleted")
+	// ErrInvalidStatus: a task list filter names no task status.
+	ErrInvalidStatus = errors.New("unknown task status")
 )
 
 const maxItems = compression.MaxItems
@@ -656,20 +658,44 @@ func (s *Service) CancelTask(ctx context.Context, ownerID uuid.UUID, taskID uuid
 }
 
 // ListTasksParams selects a page of tasks: Limit per page (1-100, else 20),
-// Page from 1, and optionally one Status.
+// Page from 1, and optionally one Status, matched without regard to case.
 type ListTasksParams struct {
 	Limit  int
 	Page   int
 	Status string
 }
 
-// ListTasks returns one page of the owner's tasks and the total count.
+// taskStatuses are the values a task list can be filtered by.
+var taskStatuses = []models.TaskStatus{
+	models.TaskPending, models.TaskProcessing, models.TaskCompleted,
+	models.TaskFailed, models.TaskPartiallyFailed, models.TaskCancelled,
+}
+
+// ParseStatus reads a task status filter without regard to case; empty means
+// no filter. Anything else is ErrInvalidStatus.
+func ParseStatus(raw string) (models.TaskStatus, error) {
+	if raw == "" {
+		return "", nil
+	}
+	s := models.TaskStatus(strings.ToUpper(raw))
+	if !slices.Contains(taskStatuses, s) {
+		return "", ErrInvalidStatus
+	}
+	return s, nil
+}
+
+// ListTasks returns one page of the owner's tasks and the total count. An
+// unknown Status is ErrInvalidStatus.
 func (s *Service) ListTasks(ctx context.Context, ownerID uuid.UUID, params ListTasksParams) ([]models.Task, int64, error) {
+	status, err := ParseStatus(params.Status)
+	if err != nil {
+		return nil, 0, err
+	}
 	var tasks []models.Task
 	var total int64
 	query := s.db.WithContext(ctx).Model(&models.Task{}).Where("owner_id = ?", ownerID)
-	if params.Status != "" {
-		query = query.Where("status = ?", params.Status)
+	if status != "" {
+		query = query.Where("status = ?", status)
 	}
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, err

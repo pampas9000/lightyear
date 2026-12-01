@@ -2,6 +2,7 @@ package usage
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"transcoder/server/internal/models"
@@ -9,6 +10,22 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
+
+// ErrInvalidMonth: a month is not YYYY-MM.
+var ErrInvalidMonth = errors.New("month must be YYYY-MM")
+
+// ParseMonth reads an optional YYYY-MM month, as in ?month= on the usage
+// routes; empty is the month of now.
+func ParseMonth(raw string, now time.Time) (time.Time, error) {
+	if raw == "" {
+		return now, nil
+	}
+	m, err := time.Parse("2006-01", raw)
+	if err != nil {
+		return time.Time{}, ErrInvalidMonth
+	}
+	return m, nil
+}
 
 // Summary is a user's usage in one calendar month (UTC) and their quotas.
 type Summary struct {

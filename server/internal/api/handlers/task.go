@@ -1,19 +1,14 @@
 package handlers
 
 import (
+	"encoding/json"
 	"errors"
 
-	"encoding/json"
-
+	"transcoder/server/internal/api/apierr"
 	"transcoder/server/internal/api/middleware"
 	"transcoder/server/internal/api/response"
-	"transcoder/server/internal/compression"
-	"transcoder/server/internal/imageoptions"
 	"transcoder/server/internal/services/lifecycle"
 	"transcoder/server/internal/services/task"
-	"transcoder/server/internal/services/usage"
-
-	"gorm.io/gorm"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
@@ -50,13 +45,8 @@ func (h *TaskHandler) DeleteTask(c fiber.Ctx) error {
 		return respondNoUser(c)
 	}
 	res, err := h.files.DeleteTask(c.Context(), ownerID, taskID)
-	switch {
-	case errors.Is(err, lifecycle.ErrTaskNotFound):
-		return response.RespondError(c, fiber.StatusNotFound, response.CodeTaskNotFound, "Task not found.")
-	case errors.Is(err, lifecycle.ErrTaskActive):
-		return response.RespondError(c, fiber.StatusConflict, response.CodeTaskConflict, err.Error())
-	case err != nil:
-		return response.RespondInternal(c, "Failed to delete task.", err)
+	if err != nil {
+		return apierr.RespondTask(c, err, "delete task")
 	}
 	return response.RespondSuccess(c, fiber.StatusOK, response.CodeOK, "Task deleted.", res)
 }
@@ -77,7 +67,7 @@ func (h *TaskHandler) ListTasks(c fiber.Ctx) error {
 		Status: c.Query("status"),
 	})
 	if err != nil {
-		return response.RespondInternal(c, "Failed to list tasks.", err)
+		return apierr.RespondTask(c, err, "list tasks")
 	}
 	return response.RespondSuccess(c, fiber.StatusOK, response.CodeOK, "Tasks fetched.", response.NewList(results, p, total))
 }
@@ -128,34 +118,14 @@ func (h *TaskHandler) CreateTask(c fiber.Ctx) error {
 		return response.RespondSuccess(c, fiber.StatusCreated, response.CodeOK, "Task created successfully.", created)
 	}
 
-	switch {
-	case errors.Is(err, imageoptions.ErrInvalid),
-		errors.Is(err, compression.ErrInvalidTarget),
-		errors.Is(err, compression.ErrInvalidOutputs),
-		errors.Is(err, compression.ErrTooManyOutputs),
-		errors.Is(err, compression.ErrTooManyJobs),
-		errors.Is(err, task.ErrOptionsRequired),
-		errors.Is(err, task.ErrTargetNotAllowed),
-		errors.Is(err, task.ErrTooManyItems),
-		errors.Is(err, task.ErrIdempotencyKey):
-		return response.RespondError(c, fiber.StatusBadRequest, response.CodeParamInvalid, err.Error())
-	case errors.Is(err, task.ErrNoItemsProvided):
-		return response.RespondErrorWithDetails(c, fiber.StatusBadRequest, response.CodeParamRequired, "items are required.", response.ValidationDetail{Field: "items", Reason: "empty"})
-	case errors.Is(err, task.ErrWorkflowNotFound):
-		return response.RespondErrorWithDetails(c, fiber.StatusBadRequest, response.CodeParamInvalid, "workflow not found.", response.ValidationDetail{Field: "workflow_id", Reason: "not found"})
-	case errors.Is(err, task.ErrItemSource):
-		return response.RespondErrorWithDetails(c, fiber.StatusBadRequest, response.CodeParamRequired, "Each item needs exactly one of file_id or url.", response.ValidationDetail{Field: "items", Reason: "exactly one of file_id or url is required"})
-	case errors.Is(err, task.ErrInvalidURL):
-		return response.RespondErrorWithDetails(c, fiber.StatusBadRequest, response.CodeParamInvalid, "url must be an absolute http or https URL without user info, at most 2048 bytes.", response.ValidationDetail{Field: "items", Reason: "invalid url"})
-	case errors.Is(err, task.ErrFileNotFound):
-		return response.RespondErrorWithDetails(c, fiber.StatusBadRequest, response.CodeParamInvalid, "input file not found or not uploaded.", response.ValidationDetail{Field: "items", Reason: "input file not found or not uploaded"})
-	case errors.Is(err, usage.ErrQuotaExceeded):
-		return response.RespondQuotaExceeded(c, err)
-	case errors.Is(err, task.ErrIdempotencyConflict):
-		return response.RespondError(c, fiber.StatusConflict, response.CodeParamInvalid, "Idempotency key conflict: request payload mismatch.")
+	if e := apierr.Task(err); e != nil {
+		if errors.Is(err, task.ErrIdempotencyKey) {
+			// The console sends the key in the body, not the /v1 header.
+			e.Details = response.ValidationDetail{Field: "idempotency_key", Reason: "too long"}
+		}
+		return e.Respond(c)
 	}
-
-	return response.RespondInternal(c, "Failed to create task.", err)
+	return apierr.Internal(c, "create task", err)
 }
 
 func (h *TaskHandler) GetTask(c fiber.Ctx) error {
@@ -172,10 +142,7 @@ func (h *TaskHandler) GetTask(c fiber.Ctx) error {
 
 	result, err := h.service.GetTask(c.Context(), ownerID, parsedID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return response.RespondError(c, fiber.StatusNotFound, response.CodeTaskNotFound, "Task not found.")
-		}
-		return response.RespondInternal(c, "Failed to fetch task.", err)
+		return apierr.RespondTask(c, err, "fetch task")
 	}
 
 	return response.RespondSuccess(c, fiber.StatusOK, response.CodeOK, "Task fetched.", result)
@@ -217,24 +184,7 @@ func (h *TaskHandler) RetryTask(c fiber.Ctx) error {
 	})
 
 	if err != nil {
-		switch {
-		case errors.Is(err, imageoptions.ErrInvalid),
-			errors.Is(err, compression.ErrInvalidTarget),
-			errors.Is(err, task.ErrRetrySingleJob),
-			errors.Is(err, task.ErrInvalidJobID):
-			return response.RespondError(c, fiber.StatusBadRequest, response.CodeParamInvalid, err.Error())
-		case errors.Is(err, task.ErrJobNotRetryable):
-			return response.RespondError(c, fiber.StatusConflict, response.CodeParamInvalid, err.Error())
-		case errors.Is(err, task.ErrSourceUnavailable):
-			return response.RespondError(c, fiber.StatusConflict, response.CodeFileGone, err.Error())
-		case errors.Is(err, usage.ErrQuotaExceeded):
-			return response.RespondQuotaExceeded(c, err)
-		case errors.Is(err, task.ErrTaskNotFound):
-			return response.RespondError(c, fiber.StatusNotFound, response.CodeTaskNotFound, "Task not found.")
-		case errors.Is(err, task.ErrNoJobsToRetry):
-			return response.RespondError(c, fiber.StatusBadRequest, response.CodeParamInvalid, "No failed jobs available to retry.")
-		}
-		return response.RespondInternal(c, "Failed to retry task.", err)
+		return apierr.RespondTask(c, err, "retry task")
 	}
 
 	return response.RespondSuccess(c, fiber.StatusOK, response.CodeOK, "Task retry initiated successfully.", updatedTask)
@@ -254,10 +204,7 @@ func (h *TaskHandler) CancelTask(c fiber.Ctx) error {
 
 	cancelledTask, err := h.service.CancelTask(c.Context(), ownerID, taskID)
 	if err != nil {
-		if errors.Is(err, task.ErrTaskNotFound) {
-			return response.RespondError(c, fiber.StatusNotFound, response.CodeTaskNotFound, "Task not found.")
-		}
-		return response.RespondInternal(c, "Failed to cancel task.", err)
+		return apierr.RespondTask(c, err, "cancel task")
 	}
 
 	return response.RespondSuccess(c, fiber.StatusOK, response.CodeOK, "Task cancelled successfully.", cancelledTask)

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"transcoder/server/internal/api/apierr"
 	"transcoder/server/internal/api/middleware"
 	"transcoder/server/internal/api/response"
 	"transcoder/server/internal/services/apikey"
@@ -31,7 +32,7 @@ const (
 	// retryAfterSeconds is the suggested polling interval for unfinished tasks.
 	retryAfterSeconds = 2
 	// HeaderIdempotencyKey carries the client's idempotency key on POST /v1/tasks.
-	HeaderIdempotencyKey = "Idempotency-Key"
+	HeaderIdempotencyKey = apierr.HeaderIdempotencyKey
 	// HeaderIdempotentReplayed is "true" when the response replays an earlier request.
 	HeaderIdempotentReplayed = "Idempotent-Replayed"
 )
@@ -128,5 +129,17 @@ func setRetryAfter(c fiber.Ctx) {
 }
 
 func internalError(c fiber.Ctx, action string, err error) error {
-	return response.RespondInternal(c, "Failed to "+action+".", err)
+	return apierr.Internal(c, action, err)
+}
+
+// respondTaskError maps task service errors to /v1 responses.
+func respondTaskError(c fiber.Ctx, err error, action string) error {
+	return apierr.RespondTask(c, err, action)
+}
+
+func respondUploadError(c fiber.Ctx, err error, action string) error {
+	if errors.Is(err, errBadUploadID) {
+		return badID(c, "id")
+	}
+	return apierr.RespondUpload(c, err, action)
 }

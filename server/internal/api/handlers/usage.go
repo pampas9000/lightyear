@@ -3,9 +3,9 @@ package handlers
 import (
 	"time"
 
+	"transcoder/server/internal/api/apierr"
 	"transcoder/server/internal/api/middleware"
 	"transcoder/server/internal/api/response"
-	v1 "transcoder/server/internal/api/v1"
 	"transcoder/server/internal/services/usage"
 
 	"github.com/gofiber/fiber/v3"
@@ -29,10 +29,9 @@ func (h *UsageHandler) GetUsage(c fiber.Ctx) error {
 	if !ok {
 		return respondNoUser(c)
 	}
-	month, err := v1.ParseMonth(c.Query("month"), time.Now())
+	month, err := usage.ParseMonth(c.Query("month"), time.Now())
 	if err != nil {
-		return response.RespondErrorWithDetails(c, fiber.StatusBadRequest, response.CodeParamInvalid,
-			"Invalid month.", response.ValidationDetail{Field: "month", Reason: "must be YYYY-MM"})
+		return apierr.RespondUsage(c, err, "fetch usage")
 	}
 	s, err := h.quotas.Summary(c.Context(), ownerID, month)
 	if err != nil {

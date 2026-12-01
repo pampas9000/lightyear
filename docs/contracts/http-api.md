@@ -81,7 +81,7 @@ OAuth 只按 `(provider, provider_account_id)` 找已绑定的用户，从不按
 - `items` 按创建时间倒序，没有数据时是空数组；`total` 是所有页的总数，与当前页无关。
 - 只属于某个资源的完整集合（如一次分片上传的 `parts`）不是列表接口，随资源一次返回、不分页。
 
-响应里的时间都是 RFC 3339 的 UTC 时间（以 `Z` 结尾）。响应码定义在 `server/internal/api/response/codes.go`：
+响应里的时间都是 RFC 3339 的 UTC 时间（以 `Z` 结尾）。响应码定义在 `server/internal/api/response/codes.go`。service 错误到状态码、码与 `details` 的映射只有一份（`server/internal/api/apierr`），`/api`、`/v1` 与 `/mcp` 共用，所以同一个错误在三处得到相同的状态码与码：
 
 | 类别 | 码 |
 | :--- | :--- |
@@ -90,7 +90,7 @@ OAuth 只按 `(provider, provider_account_id)` 找已绑定的用户，从不按
 | 路由 | `error.route.not_found`、`error.route.method_not_allowed` |
 | 认证 | `error.auth.unauthorized`、`error.auth.forbidden`、`error.auth.invalid_credentials`、`error.auth.origin_rejected`（仅 `/api`）、`error.auth.insufficient_scope`（仅 `/v1`） |
 | 资源 | `error.job.not_found`、`error.task.not_found`、`error.file.not_found`、`error.workflow.not_found`、`error.api_key.not_found`、`error.user.already_exists`、`error.file.gone`（文件已过期或已删除） |
-| 冲突 | `error.api_key.limit_reached`、`error.idempotency.conflict`（仅 `/v1`）、`error.task.conflict`、`error.file.conflict` |
+| 冲突 | `error.api_key.limit_reached`、`error.idempotency.conflict`、`error.task.conflict`、`error.file.conflict` |
 | 限额 | `error.quota.exceeded`（见[用量与配额](#用量与配额)）、`error.rate_limit.exceeded`（仅 `/v1`，见[限流](#限流)） |
 | 基础设施 | `error.database.unavailable`、`error.queue.unavailable`、`error.internal` |
 
@@ -99,7 +99,7 @@ OAuth 只按 `(provider, provider_account_id)` 找已绑定的用户，从不按
 | 方法 | 路径 | 说明 |
 | :--- | :--- | :--- |
 | `POST` | `/api/tasks` | 创建任务，返回 `201` 与任务 |
-| `GET` | `/api/tasks` | [列表](#列表与分页)：`?page=1&limit=20&status=FAILED` |
+| `GET` | `/api/tasks` | [列表](#列表与分页)：`?page=1&limit=20&status=FAILED`；`status` 为任务状态（大小写不敏感），未知状态返回 `400 error.param.invalid` |
 | `GET` | `/api/tasks/stats` | 各状态任务数、存储用量与上限（与[用量与配额](#用量与配额)的存储配额同口径；`storage_limit` 不限时为 `null`）、活跃 worker 数、近 7 天趋势 |
 | `GET` | `/api/tasks/:id` | 详情，含 jobs 及其 `source_file`、`output_file` |
 | `POST` | `/api/tasks/:id/retry` | 重试 |
@@ -146,10 +146,11 @@ OAuth 只按 `(provider, provider_account_id)` 找已绑定的用户，从不按
 | `items` 为空；某个 item 没有或同时给出 `file_id` 与 `url` | `400 error.param.required` |
 | `url` 不是合法的 `http`/`https` URL（见 [URL 源](#url-源)） | `400 error.param.invalid` |
 | 超过 100 个 item、超过 10 个 output、或总 job 数超过 200 | `400 error.param.invalid` |
-| `outputs` / `options` / `workflow_id` 缺失或冲突；`name` 非法/重名/序号碰撞；`options` 或 `target` 非法（含 `png` 带 `target`）；`idempotency_key` 过长 | `400 error.param.invalid` |
+| `outputs` / `options` / `workflow_id` 缺失或冲突；`name` 非法/重名/序号碰撞；`options` 或 `target` 非法（含 `png` 带 `target`） | `400 error.param.invalid` |
+| `idempotency_key` 过长 | `400 error.param.invalid`，`details.field` 为 `idempotency_key` |
 | 文件不存在或未上传完成 | `400 error.param.invalid` |
 | `workflow_id` 不存在 | `400 error.param.invalid` |
-| 同 key 不同内容 | `409 error.param.invalid` |
+| 同 key 不同内容 | `409 error.idempotency.conflict` |
 | 超出每月处理量或存储已满（见[用量与配额](#用量与配额)） | `403 error.quota.exceeded`，什么都不创建 |
 
 ### 重试
@@ -163,7 +164,7 @@ OAuth 只按 `(provider, provider_account_id)` 找已绑定的用户，从不按
 - `options`、`target` 可选：给出 `options` 时替换参数；`target` 传对象时设置/替换目标，显式传 `null` 时清除目标。替换参数或更改/清除目标时，必须只指定单个 `job_ids`（不允许对批量任务统一替换参数）；保留原参数时不限制单选。
 - 若原 job 无 `target` 且非 `lossless`，重试时仅传 `target` 而省略 `options`，会清除原 `options` 中的 `quality`/`distance` 并触发目标搜索；若希望保留原固定 `quality`/`distance` 仅做目标校验，需同时显式传入 `options`。
 - 替换参数后也会清除上一次运行的 `resolved_options`、`target_met`、`achieved`。
-- 有未结束的 job 被点名时返回 `409`；没有可重试的 job 返回 `400`。
+- 有未结束的 job 被点名时返回 `409 error.task.conflict`；没有可重试的 job 返回 `400 error.param.invalid`。
 - 源文件已过期或已被删除时返回 `409 error.file.gone`：重新上传后创建新任务。
 - 重试同样要过配额检查，超出时返回 `403 error.quota.exceeded`，job 保持原状。
 
@@ -319,11 +320,11 @@ orchestrator 每 10 分钟运行一次清理：
 | `GET` | `/api/upload/multipart/:uploadId/sign-part/:partNumber?key=` | 重新签一个分片（init 返回的 URL 一小时后过期）：`data` 为 `{part_number, url, expires_at}` |
 | `POST` | `/api/upload/multipart/:uploadId/abort` | `{key}`；中止并删除，文件变为 `DELETED`（同[删除](#删除)中的 `UPLOADING`），`data` 为 `null` |
 
-`key` 不以 `uploads/<user_id>/` 开头，或 `uploadId` 与该文件不符时返回 `403`；文件记录不存在或已不是上传中（已删除、已过期）返回 `404 error.file.not_found`。
+`key` 不属于当前用户、`uploadId` 与该文件不符、文件记录不存在或已不是上传中（已删除、已过期）都返回 `404 error.file.not_found`，不区分是否存在别人的文件。`partNumber` 不是 1–10000 的整数返回 `400 error.param.invalid`（`details.field` 为 `part_number`）。
 
 这些接口与其他 `/api` 一样返回[响应封装](#响应封装)，字段为 `snake_case`；控制台自己把 `data` 转成 Uppy 需要的形状。
 
-`init` 的 `size` 是 1 到 `MAX_UPLOAD_BYTES`（默认 200 MiB，即 209715200 字节）之间的字节数：不是正数时返回 `400 error.param.invalid`（`details` 为 `{field: "size", reason: "must be positive"}`），超过上限时同样返回 `400 error.param.invalid`（`reason: "too large"`，`message` 写明上限）。`hash` 是十六进制 SHA-256，可省略。`data` 有三种：
+`init` 的 `filename` 必填，为空返回 `400 error.param.required`（`details` 为 `{field: "filename", reason: "empty"}`）。`size` 是 1 到 `MAX_UPLOAD_BYTES`（默认 200 MiB，即 209715200 字节）之间的字节数：不是正数时返回 `400 error.param.invalid`（`details` 为 `{field: "size", reason: "must be positive"}`），超过上限时同样返回 `400 error.param.invalid`（`reason: "too large"`，`message` 写明上限）。`hash` 是十六进制 SHA-256，可省略，格式不对返回 `400 error.param.invalid`（`details.field` 为 `sha256`，与 `/v1` 相同）。`data` 有三种：
 
 - 命中本人已上传的同 `hash` 文件：`{file_id, key, fast_upload: true}`，无需上传。
 - `size` 不超过 10 MB：`{file_id, key, url}`。向 `url` 单次 `PUT` 文件内容；`hash` 已签进 URL，内容不符时存储拒绝写入。
@@ -446,7 +447,7 @@ Location: /v1/tasks/0198…
 Retry-After: 2
 ```
 
-响应体是 `Task`（见下）。已有相同产物的 job 会直接是 `COMPLETED`，此时仍返回 `202`。错误与 `/api` 相同，唯一的区别是幂等冲突的码（见下）。
+响应体是 `Task`（见下）。已有相同产物的 job 会直接是 `COMPLETED`，此时仍返回 `202`。错误与 `/api` 相同；`Idempotency-Key` 过长时 `details.field` 是 `Idempotency-Key`。
 
 ### 幂等：`Idempotency-Key`
 

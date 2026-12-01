@@ -95,38 +95,20 @@ func Terminal(s models.TaskStatus) bool {
 	return false
 }
 
-var taskStatuses = []models.TaskStatus{
-	models.TaskPending, models.TaskProcessing, models.TaskCompleted,
-	models.TaskFailed, models.TaskPartiallyFailed, models.TaskCancelled,
-}
-
 func (h *Handler) ListTasks(c fiber.Ctx) error {
 	p, ok, err := response.ParsePage(c)
 	if !ok {
 		return err
 	}
-	status := strings.ToUpper(c.Query("status"))
-	if status != "" && !containsStatus(models.TaskStatus(status)) {
-		return response.RespondErrorWithDetails(c, fiber.StatusBadRequest, response.CodeParamInvalid, "Invalid status.", response.ValidationDetail{Field: "status", Reason: "unknown status"})
-	}
-	tasks, total, err := h.tasks.ListTasks(c.Context(), owner(c), task.ListTasksParams{Page: p.Page, Limit: p.Limit, Status: status})
+	tasks, total, err := h.tasks.ListTasks(c.Context(), owner(c), task.ListTasksParams{Page: p.Page, Limit: p.Limit, Status: c.Query("status")})
 	if err != nil {
-		return internalError(c, "list tasks", err)
+		return respondTaskError(c, err, "list tasks")
 	}
 	out := make([]Task, len(tasks))
 	for i := range tasks {
 		out[i] = NewTask(&tasks[i])
 	}
 	return response.RespondSuccess(c, fiber.StatusOK, response.CodeOK, "Tasks fetched.", response.NewList(out, p, total))
-}
-
-func containsStatus(s models.TaskStatus) bool {
-	for _, v := range taskStatuses {
-		if v == s {
-			return true
-		}
-	}
-	return false
 }
 
 func (h *Handler) CancelTask(c fiber.Ctx) error {

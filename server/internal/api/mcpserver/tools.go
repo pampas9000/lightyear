@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"transcoder/server/internal/api/apierr"
 	"transcoder/server/internal/api/middleware"
 	"transcoder/server/internal/api/response"
 	v1 "transcoder/server/internal/api/v1"
@@ -31,7 +32,7 @@ type toolError struct {
 	Details any                   `json:"details,omitempty"`
 }
 
-func fromV1(e *v1.Error) *toolError {
+func fromAPI(e *apierr.Error) *toolError {
 	return &toolError{Code: e.Code, Message: e.Message, Details: e.Details}
 }
 
@@ -48,15 +49,15 @@ func internal(ctx context.Context, action string, err error) *toolError {
 }
 
 func taskError(ctx context.Context, err error, action string) *toolError {
-	if e := v1.TaskError(err); e != nil {
-		return fromV1(e)
+	if e := apierr.Task(err); e != nil {
+		return fromAPI(e)
 	}
 	return internal(ctx, action, err)
 }
 
 func uploadError(ctx context.Context, err error, action string) *toolError {
-	if e := v1.UploadError(err); e != nil {
-		return fromV1(e)
+	if e := apierr.Upload(err); e != nil {
+		return fromAPI(e)
 	}
 	return internal(ctx, action, err)
 }

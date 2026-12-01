@@ -47,14 +47,15 @@ const (
 )
 
 var (
-	ErrInvalidSize     = errors.New("size must be positive")
-	ErrTooLarge        = errors.New("size exceeds the upload limit")
-	ErrInvalidHash     = errors.New("hash must be a hex SHA-256")
-	ErrInvalidPart     = fmt.Errorf("part number must be between 1 and %d", MaxParts)
-	ErrNotFound        = errors.New("upload not found")
-	ErrForbidden       = errors.New("access denied to the specified key")
-	ErrNotMultipart    = errors.New("upload is not multipart")
-	ErrAlreadyUploaded = errors.New("file is already uploaded")
+	ErrFilenameRequired = errors.New("filename is required")
+	ErrInvalidSize      = errors.New("size must be positive")
+	ErrTooLarge         = errors.New("size exceeds the upload limit")
+	ErrInvalidHash      = errors.New("hash must be a hex SHA-256")
+	ErrInvalidPart      = fmt.Errorf("part number must be between 1 and %d", MaxParts)
+	ErrNotFound         = errors.New("upload not found")
+	ErrForbidden        = errors.New("access denied to the specified key")
+	ErrNotMultipart     = errors.New("upload is not multipart")
+	ErrAlreadyUploaded  = errors.New("file is already uploaded")
 	// ErrObjectMissing: complete was called before the object reached storage.
 	ErrObjectMissing = errors.New("object has not been uploaded to storage")
 )
@@ -128,6 +129,9 @@ type InitResult struct {
 // owner's quota lock; the store is called only after it commits, and a file
 // whose signing fails is deleted again.
 func (s *Service) Init(ctx context.Context, owner uuid.UUID, in InitInput) (*InitResult, error) {
+	if in.Filename == "" {
+		return nil, ErrFilenameRequired
+	}
 	if in.Size <= 0 {
 		return nil, ErrInvalidSize
 	}

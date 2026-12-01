@@ -104,6 +104,7 @@ API / MCP ─▶ API 服务 ─▶ Postgres（唯一事实来源）◀── Orc
 | 2026-11-18 | MCP 不提供 resources 与 prompts；错误作为工具结果（`isError` + `/v1` 的 `code`、`message`、`details`，限流的等待秒数放在 `details.retry_after`），不用 JSON-RPC 错误 | 三个工具覆盖整个流程；工具结果里的错误 Agent 能读到并自行处理，JSON-RPC 错误多半只显示给用户 |
 | 2026-11-18 | MCP 没有上传 complete 这一步：`submit_task` 遇到 `UPLOADING` 的文件时从存储确认对象（分片须从 1 连续且总大小等于申报值）再完成 | 少一次工具调用，Agent 也不必记录分片 ETag；对象不完整时返回 `error.param.invalid`，补传后重提即可 |
 | 2026-11-25 | `/v1` 与 `/api` 共用同一个响应信封，不改用 RFC 9457；成功码只有 `ok`，错误靠 `error.*` 码区分；列表统一用页码分页 | 一套信封让前端、`/v1` 调用方与 MCP 的错误字段（`code`、`message`、`details`）保持一致；成功时接口与 HTTP 状态已说明结果，细分成功码没有调用方使用；草稿最多保留 7 天、任务列表按页翻，页码分页足够 |
+| 2026-12-01 | service 错误到 HTTP 状态、错误码与 `details` 的映射只在 `server/internal/api/apierr` 写一份，`/api`、`/v1`、`/mcp` 都调用它；`/api` 因此改用 `/v1` 的码：幂等冲突 `409 error.idempotency.conflict`、重试未结束的 job `409 error.task.conflict`、上传 `key` 或 `uploadId` 不符 `404 error.file.not_found`（原为 `403`）。`status` 与 `filename` 的校验移进 task 与 upload service | 两份 switch 已经漂移（同一错误在两条路由上码不同，`/api` 漏掉 `status` 与 `filename` 校验），前端与 `/v1` 调用方看到的错误应当一样；只有一份时，新增 service 错误不会在一条路由上掉成 500；`404` 不暴露别人的上传是否存在。放弃：`handlers` 直接调用 `v1` 的映射（`/api` 会依赖 `/v1` 的表示）；保留两份并加一致性测试（仍要改两处） |
 | 12.25 | 唯一约束冲突按 SQLSTATE 23505 判断（`pkg/dberr.IsUniqueViolation`），Redis 错误用 go-redis 的 `HasErrorPrefix`，不比较错误字符串；不开 GORM 的 `TranslateError` | 错误字符串随驱动与版本变化；按错误码判断只匹配真正的那类错误 |
 
 ## 计量、配额与限流
