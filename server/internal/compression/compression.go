@@ -10,13 +10,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"transcoder/server/internal/imageoptions"
+	"transcoder/server/internal/pkg/strictjson"
 )
 
 const (
@@ -148,21 +148,9 @@ func ParseTarget(raw json.RawMessage) (*Target, error) {
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return nil, nil
 	}
-	var obj map[string]json.RawMessage
-	if err := json.Unmarshal(trimmed, &obj); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalidTarget, err)
-	}
-	if v, ok := obj["max_bytes"]; ok && bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
-		return nil, fmt.Errorf("%w: max_bytes cannot be null", ErrInvalidTarget)
-	}
 	var t Target
-	d := json.NewDecoder(bytes.NewReader(trimmed))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&t); err != nil {
+	if err := strictjson.Decode(trimmed, &t); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidTarget, err)
-	}
-	if err := d.Decode(new(any)); !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("%w: unexpected trailing JSON", ErrInvalidTarget)
 	}
 	if t.IsEmpty() {
 		return nil, fmt.Errorf("%w: target cannot be empty", ErrInvalidTarget)
@@ -277,13 +265,8 @@ func HasJSONValue(raw json.RawMessage) bool {
 func ParseOutputsJSON(raw json.RawMessage) ([]OutputSpec, error) {
 	trimmed := bytes.TrimSpace(raw)
 	var inputs []OutputInput
-	dec := json.NewDecoder(bytes.NewReader(trimmed))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&inputs); err != nil {
+	if err := strictjson.Decode(trimmed, &inputs); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidOutputs, err)
-	}
-	if err := dec.Decode(new(any)); !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("%w: unexpected trailing JSON", ErrInvalidOutputs)
 	}
 	return ParseOutputs(inputs)
 }

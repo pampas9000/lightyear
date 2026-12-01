@@ -1,0 +1,13 @@
+[
+  { "name": "max_bytes", "input": { "max_bytes": 102400 }, "canonical": { "max_bytes": 102400 } },
+  { "name": "empty target", "input": {} },
+  { "name": "null max_bytes", "input": { "max_bytes": null } },
+  { "name": "zero max_bytes", "input": { "max_bytes": 0 } },
+  { "name": "negative max_bytes", "input": { "max_bytes": -1 } },
+  { "name": "fractional max_bytes", "input": { "max_bytes": 1.5 } },
+  { "name": "max_bytes as a string", "input": { "max_bytes": "1000" } },
+  { "name": "unknown field", "input": { "max_bytes": 1000, "min_ssim": 0.9 } },
+  { "name": "keys are case-sensitive: uppercase key", "input": { "MAX_BYTES": 1000 } },
+  { "name": "keys are case-sensitive: mixed-case key beside a valid one", "input": { "max_bytes": 1000, "Max_Bytes": 2000 } },
+  { "name": "keys are case-sensitive: uppercase null", "input": { "max_bytes": 1000, "MAX_BYTES": null } }
+]

@@ -4,16 +4,16 @@
 package imageoptions
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"database/sql/driver"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"strconv"
+
+	"transcoder/server/internal/pkg/strictjson"
 )
 
 const MaxDimension = 16384
@@ -128,30 +128,9 @@ type Options struct {
 	BitDepth     *int         `json:"bit_depth,omitempty"`
 }
 
-// Fields with a default must not be null; only optional fields may be.
-var (
-	requiredTop    = []string{"format", "lossless", "color", "dynamic_range", "metadata"}
-	requiredResize = []string{"fit", "enlarge"}
-)
-
-func rejectNulls(raw []byte, fields []string, nested string, nestedFields []string) error {
-	var obj map[string]json.RawMessage
-	if json.Unmarshal(raw, &obj) != nil {
-		return nil // the strict decode reports the real error
-	}
-	for _, f := range fields {
-		if v, ok := obj[f]; ok && bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
-			return invalid(f + " cannot be null")
-		}
-	}
-	if v, ok := obj[nested]; ok && nested != "" {
-		return rejectNulls(v, nestedFields, "", nil)
-	}
-	return nil
-}
-
-// Parse decodes strictly (unknown fields and nulls for defaulted fields are
-// errors, as in the Rust decoder) and canonicalizes.
+// Parse decodes strictly, as the Rust decoder (serde, deny_unknown_fields)
+// does: keys match field names exactly, case included; unknown or repeated
+// keys and null for a field with a default are errors. Then it canonicalizes.
 func Parse(raw []byte) (Options, error) {
 	return parse(raw, true)
 }
@@ -163,17 +142,9 @@ func ParseForTarget(raw []byte) (Options, error) {
 }
 
 func parse(raw []byte, fillDefaultQuality bool) (Options, error) {
-	if err := rejectNulls(raw, requiredTop, "resize", requiredResize); err != nil {
-		return Options{}, err
-	}
 	var o Options
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&o); err != nil {
+	if err := strictjson.Decode(raw, &o); err != nil {
 		return Options{}, fmt.Errorf("%w: %v", ErrInvalid, err)
-	}
-	if err := d.Decode(new(any)); !errors.Is(err, io.EOF) {
-		return Options{}, fmt.Errorf("%w: unexpected trailing JSON", ErrInvalid)
 	}
 	return o.canonicalize(fillDefaultQuality)
 }

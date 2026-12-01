@@ -7,6 +7,7 @@
 | `compute/crates/types/src/image_options.rs` | 唯一定义（Rust），含跨字段校验与规范化 |
 | `docs/contracts/schemas/image-options.schema.json` | 由 Rust 类型生成的 JSON Schema |
 | `docs/contracts/fixtures/image-options.json` | Rust 与 Go 共同运行的用例：合法输入的规范化结果、必须拒绝的输入 |
+| `docs/contracts/fixtures/compression-target.json` | 体积目标 `target`（`{max_bytes}`）的同类用例，Rust（`compute/crates/types/tests`）与 Go（`server/internal/compression`）共同运行 |
 | `server/internal/imageoptions` | Go 侧解码、校验、规范化与产物键 |
 | `web/app/lib/types/image-options.ts` | 由 Schema 生成的 TS 类型 |
 
@@ -28,7 +29,7 @@
 | `chroma` | `420` `444` | 自动 | 仅 AVIF/HEIC/JPEG，不能与 `lossless` 同用 |
 | `bit_depth` | AVIF/HEIC：`8` `10` `12`；JXL：`8` `16` | 跟随源图（AVIF/HEIC：8-bit 源 → 8，更高位深 → 10；JXL：8-bit 整数、16-bit 整数或 32-bit 浮点，与源相同） | 仅 AVIF/HEIC/JXL。对 JXL 的浮点源指定位深会转成整数，0–1 以外的值被截断 |
 
-未知字段、默认字段写成 `null` 都会被拒绝；可选字段（`quality`、`distance`、`effort`、`resize`、`chroma`、`bit_depth`）写 `null` 等同于未填写。
+键名区分大小写，必须与上表完全一致（`FORMAT`、`Quality` 都是未知字段）；同一个键出现两次也会被拒绝。未知字段、默认字段写成 `null` 都会被拒绝；可选字段（`quality`、`distance`、`effort`、`resize`、`chroma`、`bit_depth`）写 `null` 等同于未填写。这些规则对 `resize` 内部、以及 `target`（`max_bytes` 必须是正整数，不能为 `null`）同样适用。Go 侧用 `server/internal/pkg/strictjson` 按 Rust（serde 的 `deny_unknown_fields`）的行为解码。
 
 ## 规范化与产物键
 
