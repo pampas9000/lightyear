@@ -1,7 +1,7 @@
 //! Executes one dispatch: fetch a URL source or download the stored one,
 //! process/optimize in a child process, upload.
 
-use crate::error::ComputeError;
+use crate::error::{ComputeError, Failure};
 use crate::fetch::Fetcher;
 use crate::process::{self, ComputeProcess, Request};
 use crate::storage;
@@ -43,18 +43,18 @@ pub struct RunOutcome {
 ///
 /// A `source_url` is fetched and stored at `source_key` first; `fetched` is
 /// then set, so the fetch is reported even if a later step fails.
+///
+/// A failure once the computation has started carries its time and rounds,
+/// also when only the upload failed.
 pub async fn run(
     ctx: &Context,
     dispatch: &Dispatch,
     mut cancel: watch::Receiver<bool>,
     progress: Arc<AtomicU8>,
     fetched: watch::Sender<Option<FetchedSource>>,
-) -> Result<RunOutcome, ComputeError> {
+) -> Result<RunOutcome, Failure> {
     if dispatch.op != OP_IMAGE_CONVERT {
-        return Err(ComputeError::InvalidRequest(format!(
-            "unknown op {:?}",
-            dispatch.op
-        )));
+        return Err(ComputeError::InvalidRequest(format!("unknown op {:?}", dispatch.op)).into());
     }
     let source = match &dispatch.source_url {
         Some(url) => fetch_source(ctx, dispatch, url, &mut cancel, &fetched).await?,
@@ -98,7 +98,12 @@ pub async fn run(
             &computed.mime,
         ),
     )
-    .await?;
+    .await
+    .map_err(|error| Failure {
+        error,
+        encode_rounds: Some(computed.encode_rounds),
+        compute_ms: Some(computed.compute_ms),
+    })?;
 
     Ok(RunOutcome {
         artifact,

@@ -72,7 +72,9 @@ Redis 只负责投递；执行所有权、超时与重试都由数据库决定�
 ```json
 {
   "v": 2, "job_id": "…", "attempt_id": "…", "status": "FAILED",
-  "error": { "code": "unsupported_input", "message": "unsupported input: HDR (PQ/HLG) sources are not supported yet", "retryable": false }
+  "error": { "code": "unsupported_input", "message": "unsupported input: HDR (PQ/HLG) sources are not supported yet", "retryable": false },
+  "encode_rounds": 0,
+  "compute_ms": 12
 }
 ```
 
@@ -80,7 +82,7 @@ Redis 只负责投递；执行所有权、超时与重试都由数据库决定�
 | :--- | :--- | :--- |
 | `RUNNING` | 开始执行与心跳（每 20 秒）；续租约（不超过 attempt 的执行上限），可更新进度 | 抓取完成后可带 `source` |
 | `COMPLETED` | 产物已上传 | 必带 `artifact`（`key` 须等于派发 `output_key`）；带 `target` 时附带可选 `resolved_options`（含选中的 `quality`/`distance` 与 `chroma`）、`target_met`、`achieved`（`{bytes}`）、`encode_rounds`、`compute_ms` |
-| `FAILED` | 执行失败 | `error`；抓取已完成时带 `source` |
+| `FAILED` | 执行失败 | `error`；抓取已完成时带 `source`；计算已开始时带 `compute_ms`（从计算子进程启动到失败或被终止的毫秒数），计算子进程报告了失败时还带 `encode_rounds`（失败前已完成的编码轮数，可为 0）。计算成功、上传失败时两者取计算的实际值 |
 
 `progress` 为 0–100 的可选整数，只会前进。
 

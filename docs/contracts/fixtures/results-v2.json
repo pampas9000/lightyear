@@ -76,5 +76,14 @@
     "attempt_id": "0198a000-0000-7000-8000-000000000002",
     "status": "FAILED",
     "error": { "code": "fetch_failed", "message": "fetch failed: remote returned 503 Service Unavailable", "retryable": true }
+  },
+  {
+    "v": 2,
+    "job_id": "0198a000-0000-7000-8000-000000000001",
+    "attempt_id": "0198a000-0000-7000-8000-000000000003",
+    "status": "FAILED",
+    "encode_rounds": 7,
+    "compute_ms": 1830,
+    "error": { "code": "storage_failed", "message": "storage failed: upload outputs/0198a000-0000-7000-8000-00000000000a/0198a000-0000-7000-8000-000000000001/0198a000-0000-7000-8000-000000000003.avif: service error", "retryable": true }
   }
 ]

@@ -4,7 +4,7 @@
 mod common;
 
 use common::{exists, slow_encode};
-use compute_worker::error::ComputeError;
+use compute_worker::error::{ComputeError, Failure};
 use std::sync::atomic::AtomicU8;
 use std::time::{Duration, Instant};
 
@@ -38,10 +38,18 @@ async fn cancel_kills_the_encode_and_returns_only_once_it_is_gone() {
     let outcome = finished.await.unwrap();
     let took = started.elapsed();
 
-    assert!(
-        matches!(outcome, Err(ComputeError::Cancelled)),
-        "{outcome:?}"
-    );
+    let Err(Failure {
+        error: ComputeError::Cancelled,
+        encode_rounds,
+        compute_ms: Some(compute_ms),
+    }) = outcome
+    else {
+        panic!("{outcome:?}");
+    };
+    // Killed in the middle of its only encode, from which no report came.
+    assert_eq!(encode_rounds, None);
+    // The time it ran before the kill.
+    assert!(compute_ms >= 2000, "{compute_ms} ms");
     assert!(took < Duration::from_secs(2), "cancel took {took:?}");
     // Returned only after the child and its whole process group were gone, so
     // the worker cannot start a second encode next to this one.

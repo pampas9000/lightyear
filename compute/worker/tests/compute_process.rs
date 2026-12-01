@@ -5,14 +5,14 @@ mod common;
 use common::{exists, fixture, options, slow_encode, spawn};
 use compute_imageops::Settings;
 use compute_types::protocol::Target;
-use compute_worker::error::ComputeError;
+use compute_worker::error::{ComputeError, Failure};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 fn in_process(
     source: &[u8],
     json: &str,
     target: Option<&Target>,
-) -> Result<compute_optimize::Outcome, compute_optimize::Error> {
+) -> Result<compute_optimize::Outcome, compute_optimize::Failure> {
     compute_optimize::optimize(
         source,
         &options(json),
@@ -28,7 +28,7 @@ async fn in_child(
     json: &str,
     target: Option<Target>,
     progress: &AtomicU8,
-) -> Result<compute_worker::process::Computed, ComputeError> {
+) -> Result<compute_worker::process::Computed, Failure> {
     let (_cancel, mut cancelled) = tokio::sync::watch::channel(false);
     spawn(source, options(json), target)
         .finish(&mut cancelled, progress)
@@ -77,8 +77,11 @@ async fn target_search_matches_in_process_and_reports_progress() {
 #[tokio::test]
 async fn errors_keep_their_codes_and_messages() {
     let garbage = b"not an image".to_vec();
-    let expected =
-        ComputeError::from(in_process(&garbage, r#"{"format":"webp"}"#, None).unwrap_err());
+    let expected = ComputeError::from(
+        in_process(&garbage, r#"{"format":"webp"}"#, None)
+            .unwrap_err()
+            .error,
+    );
     let got = in_child(garbage, r#"{"format":"webp"}"#, None, &AtomicU8::new(0))
         .await
         .unwrap_err();
@@ -86,6 +89,9 @@ async fn errors_keep_their_codes_and_messages() {
         (got.code(), got.to_string()),
         (expected.code(), expected.to_string())
     );
+    // The child reports that no encode finished; the parent times it.
+    assert_eq!(got.encode_rounds, Some(0));
+    assert!(got.compute_ms.is_some());
 
     let png = fixture("quality/checker_rb_444.png");
     let target = Target {
@@ -108,5 +114,8 @@ async fn a_child_that_dies_is_a_processing_failure() {
         .await
         .unwrap_err();
     assert_eq!(err.code(), "processing_failed", "{err}");
+    // It said nothing before it died, but its time is known.
+    assert_eq!(err.encode_rounds, None);
+    assert!(err.compute_ms.is_some());
     assert!(!exists(pid));
 }

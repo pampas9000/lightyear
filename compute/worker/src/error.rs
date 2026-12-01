@@ -22,7 +22,10 @@ pub enum ComputeError {
     UrlRejected(String),
     /// Fetching a source URL failed: timeouts, connection failures and
     /// server errors may pass next time; most client errors would not.
-    FetchFailed { message: String, retryable: bool },
+    FetchFailed {
+        message: String,
+        retryable: bool,
+    },
     Cancelled,
     /// The worker was shut down and the job did not finish within the
     /// shutdown grace period; it was stopped. Another attempt can run it.
@@ -77,6 +80,44 @@ impl ComputeError {
             Self::StorageFailed(_) | Self::WorkerShutdown => true,
             Self::FetchFailed { retryable, .. } => *retryable,
             _ => false,
+        }
+    }
+}
+
+/// A job that failed, with what its computation had cost by then. The
+/// result reports them so the failed attempt's cost is still recorded.
+#[derive(Debug)]
+pub struct Failure {
+    pub error: ComputeError,
+    /// Encodes that finished; unknown when the compute process died or was
+    /// killed without reporting, or never ran.
+    pub encode_rounds: Option<u32>,
+    /// From the start of the compute process to its result or its end;
+    /// `None` when the job failed before starting it.
+    pub compute_ms: Option<u64>,
+}
+
+impl Failure {
+    pub fn code(&self) -> &'static str {
+        self.error.code()
+    }
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.error.fmt(f)
+    }
+}
+
+impl std::error::Error for Failure {}
+
+/// A failure that happened outside the computation.
+impl From<ComputeError> for Failure {
+    fn from(error: ComputeError) -> Self {
+        Self {
+            error,
+            encode_rounds: None,
+            compute_ms: None,
         }
     }
 }

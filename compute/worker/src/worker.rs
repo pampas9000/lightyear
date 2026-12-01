@@ -15,7 +15,7 @@
 //! lease the job is abandoned, since the orchestrator has given its attempt
 //! up by then.
 
-use crate::error::ComputeError;
+use crate::error::{ComputeError, Failure};
 use crate::job::{self, Context};
 use crate::queue::Queue;
 use crate::shutdown::Shutdown;
@@ -258,11 +258,15 @@ impl Worker {
                 result.encode_rounds = Some(done.encode_rounds);
                 result.compute_ms = Some(done.compute_ms);
             }
-            Err(ComputeError::Cancelled) => {
+            Err(Failure {
+                error: ComputeError::Cancelled,
+                ..
+            }) => {
                 println!("Attempt {attempt} cancelled during processing");
                 return;
             }
-            Err(err) => {
+            Err(failure) => {
+                let err = &failure.error;
                 eprintln!("Attempt {attempt} failed: {err} [{}]", err.code());
                 result.status = Status::Failed;
                 result.error = Some(ResultError {
@@ -270,6 +274,8 @@ impl Worker {
                     message: err.to_string(),
                     retryable: err.retryable(),
                 });
+                result.encode_rounds = failure.encode_rounds;
+                result.compute_ms = failure.compute_ms;
             }
         }
         let published = publish_within(PUBLISH_DEADLINE, &mut self.shutdown.clone(), || {
@@ -390,11 +396,17 @@ where
 /// that finished meanwhile (uploaded included) or failed on its own is
 /// reported as such; one that was stopped becomes `worker_shutdown`, which
 /// the orchestrator retries like any retryable failure.
-fn after_shutdown(
-    outcome: Result<job::RunOutcome, ComputeError>,
-) -> Result<job::RunOutcome, ComputeError> {
+fn after_shutdown(outcome: Result<job::RunOutcome, Failure>) -> Result<job::RunOutcome, Failure> {
     match outcome {
-        Err(ComputeError::Cancelled) => Err(ComputeError::WorkerShutdown),
+        Err(Failure {
+            error: ComputeError::Cancelled,
+            encode_rounds,
+            compute_ms,
+        }) => Err(Failure {
+            error: ComputeError::WorkerShutdown,
+            encode_rounds,
+            compute_ms,
+        }),
         other => other,
     }
 }
@@ -443,14 +455,21 @@ mod tests {
 
     #[test]
     fn a_job_stopped_at_shutdown_is_a_retryable_worker_shutdown() {
-        let err = after_shutdown(Err(ComputeError::Cancelled)).err().unwrap();
-        assert_eq!(err.code(), "worker_shutdown");
-        assert!(err.retryable());
+        let stopped = Failure {
+            error: ComputeError::Cancelled,
+            encode_rounds: None,
+            compute_ms: Some(1500),
+        };
+        let failure = after_shutdown(Err(stopped)).err().unwrap();
+        assert_eq!(failure.code(), "worker_shutdown");
+        assert!(failure.error.retryable());
+        // The time spent before the stop is kept.
+        assert_eq!(failure.compute_ms, Some(1500));
         // A job that failed on its own keeps its own error.
-        let err = after_shutdown(Err(ComputeError::ProcessingFailed("x".into())))
+        let failure = after_shutdown(Err(ComputeError::ProcessingFailed("x".into()).into()))
             .err()
             .unwrap();
-        assert_eq!(err.code(), "processing_failed");
+        assert_eq!(failure.code(), "processing_failed");
     }
 
     #[test]

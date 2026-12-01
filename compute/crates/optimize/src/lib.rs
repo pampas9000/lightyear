@@ -46,6 +46,22 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// An [`optimize`] call that ended in an error, with the encodes it had
+/// finished by then: their cost is spent whatever the outcome.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Failure {
+    pub error: Error,
+    pub encode_rounds: u32,
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.error.fmt(f)
+    }
+}
+
+impl std::error::Error for Failure {}
+
 impl From<OpsError> for Error {
     fn from(err: OpsError) -> Self {
         match err {
@@ -75,6 +91,8 @@ pub fn needs_search(options: &ImageOptions, target: Option<&Target>) -> bool {
 ///
 /// When `target` is absent, or when `quality`/`distance`/`lossless` are explicitly
 /// given, a single encode runs and `target` (if present) is checked without search.
+///
+/// An error comes with the number of encodes finished before it.
 pub fn optimize(
     source: &[u8],
     options: &ImageOptions,
@@ -82,8 +100,41 @@ pub fn optimize(
     settings: &Settings,
     cancelled: &AtomicBool,
     mut on_progress: impl FnMut(u8),
+) -> Result<Outcome, Failure> {
+    let mut tally = Tally {
+        started: Instant::now(),
+        rounds: 0,
+    };
+    run(source, options, target, settings, cancelled, &mut on_progress, &mut tally).map_err(
+        |error| Failure {
+            error,
+            encode_rounds: tally.rounds,
+        },
+    )
+}
+
+/// What a run has cost so far.
+struct Tally {
+    started: Instant,
+    /// Encodes finished.
+    rounds: u32,
+}
+
+impl Tally {
+    fn elapsed_ms(&self) -> u64 {
+        self.started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64
+    }
+}
+
+fn run(
+    source: &[u8],
+    options: &ImageOptions,
+    target: Option<&Target>,
+    settings: &Settings,
+    cancelled: &AtomicBool,
+    on_progress: &mut impl FnMut(u8),
+    tally: &mut Tally,
 ) -> Result<Outcome, Error> {
-    let started = Instant::now();
     options.validate().map_err(|e| Error::Invalid(e.0))?;
     validate_target(options, target)?;
     check_cancelled(cancelled)?;
@@ -91,13 +142,14 @@ pub fn optimize(
     let Some(target) = target else {
         let resolved = options.clone().canonicalize().map_err(|e| Error::Invalid(e.0))?;
         let output = compute_imageops::process(source, &resolved, settings)?;
+        tally.rounds = 1;
         return Ok(Outcome {
             output,
             resolved_options: resolved,
             target_met: None,
             achieved: None,
-            encode_rounds: 1,
-            compute_ms: elapsed_ms(started),
+            encode_rounds: tally.rounds,
+            compute_ms: tally.elapsed_ms(),
         });
     };
 
@@ -109,14 +161,15 @@ pub fn optimize(
         let mut resolved = options.clone().canonicalize().map_err(|e| Error::Invalid(e.0))?;
         resolve_chroma(&mut resolved);
         let output = compute_imageops::process(source, &resolved, settings)?;
+        tally.rounds = 1;
         let size = output.bytes.len() as u64;
         return Ok(Outcome {
             output,
             resolved_options: resolved,
             target_met: Some(size <= max_bytes),
             achieved: Some(Achieved { bytes: Some(size) }),
-            encode_rounds: 1,
-            compute_ms: elapsed_ms(started),
+            encode_rounds: tally.rounds,
+            compute_ms: tally.elapsed_ms(),
         });
     }
 
@@ -126,8 +179,8 @@ pub fn optimize(
         max_bytes,
         settings,
         cancelled,
-        started,
-        &mut on_progress,
+        on_progress,
+        tally,
     )
 }
 
@@ -153,10 +206,9 @@ fn search_max_bytes(
     max_bytes: u64,
     settings: &Settings,
     cancelled: &AtomicBool,
-    started: Instant,
     on_progress: &mut impl FnMut(u8),
+    tally: &mut Tally,
 ) -> Result<Outcome, Error> {
-    let mut rounds: u32 = 0;
     let mut best_fitting: Option<Candidate> = None;
     let mut smallest: Option<Candidate> = None;
 
@@ -168,7 +220,7 @@ fn search_max_bytes(
         bypass_opts.chroma = None;
         if let Some(output) = compute_imageops::try_jpeg_to_jxl_bypass(source, &bypass_opts, settings)?
         {
-            rounds += 1;
+            tally.rounds += 1;
             on_progress(10);
             let size = output.bytes.len() as u64;
             if size <= max_bytes {
@@ -177,8 +229,8 @@ fn search_max_bytes(
                     resolved_options: bypass_opts,
                     target_met: Some(true),
                     achieved: Some(Achieved { bytes: Some(size) }),
-                    encode_rounds: rounds,
-                    compute_ms: elapsed_ms(started),
+                    encode_rounds: tally.rounds,
+                    compute_ms: tally.elapsed_ms(),
                 });
             }
             smallest = Some(Candidate {
@@ -205,8 +257,8 @@ fn search_max_bytes(
         let mid = lo + (hi - lo) / 2;
         let round_opts = options_for_level(base, mid);
         let output = compute_imageops::encode(&prepared, &round_opts, settings)?;
-        rounds += 1;
-        let pct = 15 + ((rounds.min(est_rounds) * 75) / est_rounds) as u8;
+        tally.rounds += 1;
+        let pct = 15 + ((tally.rounds.min(est_rounds) * 75) / est_rounds) as u8;
         on_progress(pct);
 
         let fits = output.bytes.len() as u64 <= max_bytes;
@@ -240,8 +292,8 @@ fn search_max_bytes(
         resolved_options: winner.options,
         target_met: Some(target_met),
         achieved: Some(Achieved { bytes: Some(size) }),
-        encode_rounds: rounds,
-        compute_ms: elapsed_ms(started),
+        encode_rounds: tally.rounds,
+        compute_ms: tally.elapsed_ms(),
     })
 }
 
@@ -321,10 +373,6 @@ fn check_cancelled(cancelled: &AtomicBool) -> Result<(), Error> {
     } else {
         Ok(())
     }
-}
-
-fn elapsed_ms(started: Instant) -> u64 {
-    started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64
 }
 
 #[cfg(test)]
@@ -408,7 +456,10 @@ mod tests {
                 &cancel,
                 |_| {},
             ),
-            Err(Error::Invalid(_))
+            Err(Failure {
+                error: Error::Invalid(_),
+                encode_rounds: 0
+            })
         ));
         assert!(matches!(
             optimize(
@@ -419,7 +470,10 @@ mod tests {
                 &cancel,
                 |_| {},
             ),
-            Err(Error::Invalid(_))
+            Err(Failure {
+                error: Error::Invalid(_),
+                encode_rounds: 0
+            })
         ));
         assert!(matches!(
             optimize(
@@ -430,7 +484,10 @@ mod tests {
                 &cancel,
                 |_| {},
             ),
-            Err(Error::Invalid(_))
+            Err(Failure {
+                error: Error::Invalid(_),
+                encode_rounds: 0
+            })
         ));
     }
 
@@ -569,7 +626,27 @@ mod tests {
     }
 
     #[test]
-    fn cancellation_aborts_search() {
+    fn an_undecodable_source_fails_before_any_round() {
+        let failure = optimize(
+            b"not an image",
+            &opts(r#"{"format":"webp"}"#),
+            Some(&Target {
+                max_bytes: Some(10_000),
+            }),
+            &Settings::default(),
+            &AtomicBool::new(false),
+            |_| {},
+        )
+        .unwrap_err();
+        assert!(
+            matches!(failure.error, Error::Unsupported(_) | Error::Failed(_)),
+            "{failure:?}"
+        );
+        assert_eq!(failure.encode_rounds, 0);
+    }
+
+    #[test]
+    fn cancellation_aborts_search_and_keeps_the_finished_rounds() {
         let photo = fixture("hd_benchmark/landscape_mountains_4k.jpg");
         let cancel = AtomicBool::new(false);
         let mut rounds = 0;
@@ -588,6 +665,14 @@ mod tests {
                 }
             },
         );
-        assert!(matches!(result, Err(Error::Cancelled)));
+        // Cancelled at the second progress call: after prepare, then after
+        // the first encode.
+        assert_eq!(
+            result.unwrap_err(),
+            Failure {
+                error: Error::Cancelled,
+                encode_rounds: 1
+            }
+        );
     }
 }
