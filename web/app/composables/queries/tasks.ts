@@ -21,9 +21,9 @@ export const useTaskList = (params: MaybeRefOrGetter<TaskListParams>) => {
     const query = useQuery({
         queryKey: computed(() => queryKeys.tasks.list(toValue(params))),
         queryFn: async () => {
-            const { page, limit, status } = toValue(params);
+            const { page, limit, status, projectId } = toValue(params);
             const res = await api<ApiResponse<ListTasksData>>("/tasks", {
-                query: { page, limit, ...(status ? { status } : {}) },
+                query: { page, limit, ...(status ? { status } : {}), ...(projectId ? { project_id: projectId } : {}) },
             });
             return res.data;
         },

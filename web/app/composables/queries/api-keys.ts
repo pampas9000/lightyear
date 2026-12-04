@@ -30,7 +30,7 @@ export const useApiKeyMutations = () => {
     const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.apiKeys.all });
 
     const create = useMutation({
-        mutationFn: async (body: { name: string; scopes: ApiKeyScope[] }) =>
+        mutationFn: async (body: { name: string; scopes: ApiKeyScope[]; default_project_id?: string }) =>
             (await api<ApiResponse<CreateApiKeyData>>("/api-keys", { method: "POST", body })).data,
         onSuccess: (data) => {
             setKeys((keys) => [data.api_key, ...keys]);

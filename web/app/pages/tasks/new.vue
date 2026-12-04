@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import { parseApiError } from "~/composables/useApi";
 import { useAuth } from "~/composables/useAuth";
 import { useCreateTask } from "~/composables/queries/tasks";
+import { useProjects } from "~/composables/queries/projects";
 import { useDeleteDraft, useDraftFiles } from "~/composables/queries/drafts";
 import { useUploadQueue } from "~/composables/useUploadQueue";
 import { useTaskDraft } from "~/composables/useTaskDraft";
@@ -14,20 +15,47 @@ import type { ImageOptions } from "~/lib/types/image-options";
 import { defaultOptions, sanitize } from "~/lib/image-options";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/components/ui/select";
 import ImageOptionsForm from "@/components/ImageOptionsForm.vue";
 import WorkflowPresetPanel from "@/components/new-task/WorkflowPresetPanel.vue";
 import FileDropOverlay from "@/components/new-task/FileDropOverlay.vue";
 import UploadQueueList from "@/components/new-task/UploadQueueList.vue";
 import TaskSubmitBar from "@/components/new-task/TaskSubmitBar.vue";
 import DraftFilesPanel from "@/components/new-task/DraftFilesPanel.vue";
-import { Plus, Settings } from "@lucide/vue";
+import { FolderKanban, Plus, Settings } from "@lucide/vue";
 
 useHead({
     title: $t("new_task.title") + " | Transcoder",
 });
 
 const router = useRouter();
+const route = useRoute();
 const { isAuthenticated, showAuthModal, user } = useAuth();
+
+// The project the task goes to: the one the task list was filtered by
+// (?project=), else the default project. Hidden with only one project.
+const projectsQuery = useProjects();
+const projects = computed(() => projectsQuery.data.value ?? []);
+const chosenProject = ref<string | undefined>(
+    typeof route.query.project === "string" && route.query.project ? route.query.project : undefined,
+);
+const projectId = computed<string | undefined>({
+    get: () => {
+        const list = projects.value;
+        if (chosenProject.value && list.some((p) => p.id === chosenProject.value)) return chosenProject.value;
+        return list.find((p) => p.is_default)?.id;
+    },
+    set: (id) => {
+        chosenProject.value = id;
+    },
+});
 
 // Output options and optional target for every file in the task.
 const options = ref<ImageOptions>(defaultOptions());
@@ -157,15 +185,22 @@ const generateRequestSnapshot = () => {
         .map((f) => f.serverFileId as string);
 
     const items = sortedIds.map((id) => ({ file_id: id }));
+    // Part of the snapshot, so choosing another project gets a new
+    // idempotency key instead of a conflict. The default project is left
+    // out: the server files a task without project_id there anyway.
+    const isDefault = projects.value.find((p) => p.id === projectId.value)?.is_default ?? true;
+    const project = projectId.value && !isDefault ? { project_id: projectId.value } : {};
 
     if (usesWorkflow.value) {
         return JSON.stringify({
+            ...project,
             items,
             workflow_id: selectedWorkflowId.value,
         });
     }
 
     return JSON.stringify({
+        ...project,
         items,
         options: sanitize(options.value),
         ...(target.value?.max_bytes ? { target: target.value } : {}),
@@ -272,6 +307,22 @@ const handleDrop = (e: DragEvent) => {
             <p class="text-xs text-ink-subtle font-medium">
                 {{ $t("new_task.subtitle") }}
             </p>
+            <div v-if="projects.length > 1" class="mt-3 flex items-center gap-2">
+                <Label for="new-task-project" class="text-xs font-medium text-ink-muted flex items-center gap-1.5">
+                    <FolderKanban class="w-3.5 h-3.5 text-ink-subtle" />
+                    {{ $t("new_task.project_label") }}
+                </Label>
+                <Select v-model="projectId" :disabled="isFormDisabled">
+                    <SelectTrigger id="new-task-project" class="w-[220px] h-8 text-xs cursor-pointer">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem v-for="p in projects" :key="p.id" :value="p.id" class="text-xs cursor-pointer">
+                            {{ p.name }}
+                        </SelectItem>
+                    </SelectContent>
+                </Select>
+            </div>
         </div>
 
         <div class="grid gap-6">

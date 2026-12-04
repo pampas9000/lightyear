@@ -1,4 +1,5 @@
 import type { ListData } from "./api";
+import type { ApiKey } from "./api-key";
 import type { ImageOptions } from './image-options';
 
 export const enum TaskStatus {
@@ -65,6 +66,8 @@ export interface CompressionStats {
 export interface Job extends Base {
     status: JobStatus;
     operation: string;
+    /** Position of the job's source in the request's items: the jobs of one item form one row. */
+    item_index: number;
     output_index?: number;
     output_name?: string;
     options: ImageOptions;
@@ -87,9 +90,17 @@ export interface Job extends Base {
     output_file?: File;
 }
 
+/** The entry point a task was submitted through. */
+export type TaskSource = "web" | "api" | "mcp";
+
 export interface Task extends Base {
     status: TaskStatus;
     owner_id: string;
+    project_id: string;
+    source: TaskSource;
+    /** The API key an api or mcp task was submitted with. */
+    api_key_id?: string;
+    api_key?: ApiKey;
     jobs?: Job[];
     workflow_id?: string;
 }
