@@ -40,12 +40,13 @@ web ──HTTP──▶ API（Go） ──▶ PostgreSQL（唯一事实来源）
 | `files` | 源文件与产物（路径、大小、MIME、宽高、SHA-256）。状态：上传中 `UPLOADING`、URL 源等待 worker 抓取 `FETCHING`、可用 `UPLOADED`、保留期到期 `EXPIRED`、被删除 `DELETED`（用户删除、中止的上传、过期未完成的上传、陈旧草稿）。只有 `services/lifecycle` 把文件改为 `EXPIRED`/`DELETED`。`expires_at` 是保留期到期时间，`purged_at` 是存储对象删除完成的时间；URL 源的 `source_url` 记录原地址，抓取后保留 |
 | `draft_files` | 已上传但尚未提交任务的文件 |
 | `workflows` | 命名的多输出预设（`outputs` 数组，每项含 `ImageOptions` 与可选压缩 `target`） |
-| `tasks` | 一次提交；含 `idempotency_key` 与请求指纹，状态由 jobs 聚合 |
-| `jobs` | 一个源文件 + 一份输出规格 → 一个产物：`operation`（目前只有 `image.convert`）、`output_index`/`output_name`、规范化后的 `options`、可选 `target`、实际执行的 `resolved_options`、`target_met`、`achieved`、`source_file_id`、`output_file_id`、`artifact_key`、重试计数、当前 attempt 与租约 |
-| `api_keys` | `/v1` 与 `/mcp` 的 API Key：所属用户 `owner_id`、`name`、用于辨认的 `prefix`、`key_hash`（明文的 SHA-256，唯一索引；明文只在创建时返回一次）、`scopes`（`text[]`：`tasks:read`/`tasks:write`）、`last_used_at`、`revoked_at`（吊销为软删除） |
+| `projects` | 用户自己整理任务用的长期分组，没有结束：`owner_id`、`name`（1–64 字符）、`is_default`。部分唯一索引 `(owner_id) WHERE is_default` 保证每个用户恰好一个默认项目，注册与 OAuth 首次登录时在同一事务里创建；默认项目、仍有任务的项目、被未吊销 API Key 设为默认的项目不能删除（`services/project`）。配额、秒传、产物复用都只按用户，不看项目 |
+| `tasks` | 一次提交；含 `idempotency_key` 与请求指纹（含解析后的 `project_id`），状态由 jobs 聚合。`project_id` 必填、创建后不变，按请求的 `project_id` → API Key 的 `default_project_id` → 用户默认项目的顺序解析；`source` 记录入口（`web`/`api`/`mcp`），`api_key_id` 记录 `/v1` 与 `/mcp` 用的 Key |
+| `jobs` | 一个源文件 + 一份输出规格 → 一个产物：`operation`（目前只有 `image.convert`）、`item_index`（请求 `items` 里的位置，同一文件列两次也能分开）、`output_index`/`output_name`、规范化后的 `options`、可选 `target`、实际执行的 `resolved_options`、`target_met`、`achieved`、`source_file_id`、`output_file_id`、`artifact_key`、重试计数、当前 attempt 与租约 |
+| `api_keys` | `/v1` 与 `/mcp` 的 API Key：所属用户 `owner_id`、`name`、用于辨认的 `prefix`、`key_hash`（明文的 SHA-256，唯一索引；明文只在创建时返回一次）、`scopes`（`text[]`：`tasks:read`/`tasks:write`）、`last_used_at`、`revoked_at`（吊销为软删除）、可空的 `default_project_id`（这个 Key 提交的任务默认进入的项目；吊销后删除该项目时清空） |
 | `attempts` | job 的一次执行：派发内容（`payload`，重发时原样使用）、产物 key、`started_at`/`finished_at`、可选 `encode_rounds`/`compute_ms`、`error_code` |
 | `outbox_messages` | 待投递的队列消息，与需要它的状态变更在同一事务中写入，提交后发送：`queue`、`payload`、`attempt_id`（派发消息）、`available_at`、`tries`、`last_error`、`sent_at`、`stream_id`（发送成功时 `XADD` 返回的条目 ID）。一个 attempt 的首次派发和每次重发各一行；已发送的保留 7 天 |
-| `usage_records` | 用量流水，一个事件一行：`kind` 为 `process`（成功处理，`units` = 编码轮数）、`reuse`（复用产物，0 单位）、`failed`（失败的 attempt，0 单位）、`fetch`（URL 源下载，记 `input_bytes`），另记 `owner_id`、`attempt_id`、`job_id`、`task_id`、`encode_rounds`、`compute_ms`、`output_bytes`、`output_pixels`。`(attempt_id, kind)` 唯一，重放不重复计量；不随任务或文件删除，按月配额与 `GET /api/usage` 都从这里汇总。规则见[用量与配额](/contracts/http-api#用量与配额) |
+| `usage_records` | 用量流水，一个事件一行：`kind` 为 `process`（成功处理，`units` = 编码轮数）、`reuse`（复用产物，0 单位）、`failed`（失败的 attempt，0 单位）、`fetch`（URL 源下载，记 `input_bytes`），另记 `owner_id`、`attempt_id`、`job_id`、`task_id`、`project_id`（写入时取自 job 所属的 task）、`encode_rounds`、`compute_ms`、`output_bytes`、`output_pixels`。`(attempt_id, kind)` 唯一，重放不重复计量；不随任务或文件删除，按月配额与 `GET /api/usage` 都从这里汇总。规则见[用量与配额](/contracts/http-api#用量与配额) |
 
 产物文件在任务**完成时**才创建 `files` 记录，路径为 `outputs/<owner>/<job>/<attempt>.<ext>`，按 attempt 隔离。源文件路径为 `uploads/<owner>/<uuid>.<ext>`；URL 源在创建任务时就建好 `FETCHING` 的记录和路径，worker 抓取后写入该路径并回报，orchestrator 再把它改为 `UPLOADED`。
 
