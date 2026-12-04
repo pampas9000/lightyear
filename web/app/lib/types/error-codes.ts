@@ -21,12 +21,14 @@ export type ApiErrorCode =
     | "error.file.not_found"
     | "error.workflow.not_found"
     | "error.api_key.not_found"
+    | "error.project.not_found"
     | "error.user.already_exists"
     | "error.file.gone"
     | "error.api_key.limit_reached"
     | "error.idempotency.conflict"
     | "error.task.conflict"
     | "error.file.conflict"
+    | "error.project.conflict"
     | "error.quota.exceeded"
     | "error.rate_limit.exceeded"
     | "error.internal";
@@ -59,12 +61,14 @@ export const API_ERROR_CODES: Readonly<Record<ApiErrorCode, ApiErrorCodeInfo>> =
     "error.file.not_found": { statuses: [404], category: "resource", retryable: false, message: "The file was not found." },
     "error.workflow.not_found": { statuses: [404], category: "resource", retryable: false, message: "The workflow was not found." },
     "error.api_key.not_found": { statuses: [404], category: "resource", retryable: false, message: "The API key was not found." },
+    "error.project.not_found": { statuses: [404], category: "resource", retryable: false, message: "The project was not found." },
     "error.user.already_exists": { statuses: [409], category: "resource", retryable: false, message: "A user with this email or username already exists." },
     "error.file.gone": { statuses: [409, 410], category: "resource", retryable: false, message: "The file has expired or was deleted." },
     "error.api_key.limit_reached": { statuses: [409], category: "conflict", retryable: false, message: "The API key limit has been reached." },
     "error.idempotency.conflict": { statuses: [409], category: "conflict", retryable: false, message: "The idempotency key was already used with a different request." },
     "error.task.conflict": { statuses: [409], category: "conflict", retryable: false, message: "The task's state does not allow this." },
     "error.file.conflict": { statuses: [409], category: "conflict", retryable: false, message: "The file's state does not allow this." },
+    "error.project.conflict": { statuses: [409], category: "conflict", retryable: false, message: "The project cannot be deleted." },
     "error.quota.exceeded": { statuses: [403], category: "quota", retryable: false, message: "The quota has been exceeded." },
     "error.rate_limit.exceeded": { statuses: [429], category: "quota", retryable: true, message: "Too many requests. Try again later." },
     "error.internal": { statuses: [500], category: "infrastructure", retryable: true, message: "A server error occurred. Try again." },

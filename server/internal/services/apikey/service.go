@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"transcoder/server/internal/models"
+	"transcoder/server/internal/services/project"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -94,10 +95,20 @@ func NormalizeScopes(scopes []string) ([]string, error) {
 	return out, nil
 }
 
+// CreateInput describes a new key. Empty Scopes means every scope.
+// DefaultProjectID, when set, must be one of the owner's projects
+// (project.ErrNotFound otherwise); tasks submitted with the key go there
+// unless the request names a project.
+type CreateInput struct {
+	Name             string
+	Scopes           []string
+	DefaultProjectID *uuid.UUID
+}
+
 // Create issues a key. The returned plaintext is not stored and cannot be
 // recovered later.
-func (s *Service) Create(ctx context.Context, owner uuid.UUID, name string, scopes []string) (*models.APIKey, string, error) {
-	name = strings.TrimSpace(name)
+func (s *Service) Create(ctx context.Context, owner uuid.UUID, in CreateInput) (*models.APIKey, string, error) {
+	name, scopes := strings.TrimSpace(in.Name), in.Scopes
 	if name == "" || utf8.RuneCountInString(name) > maxNameLen {
 		return nil, "", ErrInvalidName
 	}
@@ -115,6 +126,8 @@ func (s *Service) Create(ctx context.Context, owner uuid.UUID, name string, scop
 		Prefix:  plaintext[:displayPrefixLen],
 		KeyHash: Hash(plaintext),
 		Scopes:  models.StringArray(normalized),
+
+		DefaultProjectID: in.DefaultProjectID,
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Serialize creations per owner so the active-key limit holds.
@@ -127,6 +140,12 @@ func (s *Service) Create(ctx context.Context, owner uuid.UUID, name string, scop
 		}
 		if active >= MaxActiveKeys {
 			return ErrTooManyKeys
+		}
+		// Keep the project from being deleted before the key is committed.
+		if in.DefaultProjectID != nil {
+			if err := project.Lock(tx, owner, *in.DefaultProjectID); err != nil {
+				return err
+			}
 		}
 		return tx.Create(&key).Error
 	})

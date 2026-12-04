@@ -42,9 +42,10 @@ func TestConsoleDeleteEndpoints(t *testing.T) {
 	NewTaskHandler(task.NewService(db, nil), files).Install(api)
 	NewFileHandler(db, nil, "bucket", files).Install(api)
 
+	testutil.DefaultProject(t, db, owner)
 	src := models.File{OwnerID: owner, Name: "a.png", Path: "uploads/a.png", Status: models.FileUploaded}
 	db.Create(&src)
-	tk, err := task.NewService(db, nil).CreateTask(t.Context(), task.CreateTaskInput{OwnerID: owner,
+	tk, err := task.NewService(db, nil).CreateTask(t.Context(), task.CreateTaskInput{Source: models.TaskSourceWeb, OwnerID: owner,
 		Items: []task.TaskItemInput{{FileID: src.ID}}, Options: []byte(`{"format":"webp"}`)})
 	if err != nil {
 		t.Fatal(err)

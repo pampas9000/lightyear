@@ -245,6 +245,7 @@ type submitItem struct {
 }
 
 type submitTaskInput struct {
+	ProjectID      *uuid.UUID      `json:"project_id,omitempty"`
 	Items          []submitItem    `json:"items"`
 	Options        json.RawMessage `json:"options,omitempty"`
 	Target         json.RawMessage `json:"target,omitempty"`
@@ -268,6 +269,9 @@ func (s *Server) submitTask(ctx context.Context, key *models.APIKey, in submitTa
 	}
 	t, _, err := s.tasks.Create(ctx, task.CreateTaskInput{
 		OwnerID:        key.OwnerID,
+		ProjectID:      in.ProjectID,
+		Source:         models.TaskSourceMCP,
+		APIKey:         key,
 		Items:          items,
 		Options:        in.Options,
 		Target:         in.Target,

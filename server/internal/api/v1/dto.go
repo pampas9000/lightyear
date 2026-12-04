@@ -44,6 +44,7 @@ type Job struct {
 	ID              uuid.UUID             `json:"id"`
 	Status          models.JobStatus      `json:"status"`
 	Progress        int                   `json:"progress"`
+	ItemIndex       int                   `json:"item_index"`
 	OutputIndex     int                   `json:"output_index"`
 	OutputName      string                `json:"output_name,omitempty"`
 	Options         imageoptions.Options  `json:"options"`
@@ -63,13 +64,30 @@ type Job struct {
 }
 
 type Task struct {
-	ID             uuid.UUID         `json:"id"`
-	Status         models.TaskStatus `json:"status"`
-	WorkflowID     *uuid.UUID        `json:"workflow_id,omitempty"`
-	IdempotencyKey *string           `json:"idempotency_key,omitempty"`
-	Jobs           []Job             `json:"jobs"`
-	CreatedAt      time.Time         `json:"created_at"`
-	UpdatedAt      time.Time         `json:"updated_at"`
+	ID        uuid.UUID         `json:"id"`
+	Status    models.TaskStatus `json:"status"`
+	ProjectID uuid.UUID         `json:"project_id"`
+	// Source is the entry point the task was submitted through: web, api
+	// or mcp.
+	Source         string     `json:"source"`
+	WorkflowID     *uuid.UUID `json:"workflow_id,omitempty"`
+	IdempotencyKey *string    `json:"idempotency_key,omitempty"`
+	Jobs           []Job      `json:"jobs"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+// Project is a group of tasks; IsDefault marks the project tasks go to when
+// neither the request nor the API key names one.
+type Project struct {
+	ID        uuid.UUID `json:"id"`
+	Name      string    `json:"name"`
+	IsDefault bool      `json:"is_default"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func NewProject(p *models.Project) Project {
+	return Project{ID: p.ID, Name: p.Name, IsDefault: p.IsDefault, CreatedAt: p.CreatedAt}
 }
 
 func newFile(f *models.File) *File {
@@ -86,7 +104,7 @@ func newFile(f *models.File) *File {
 func newJob(j *models.Job) Job {
 	j.PopulateDerived()
 	out := Job{
-		ID: j.ID, Status: j.Status, Progress: j.Progress, OutputIndex: j.OutputIndex, OutputName: j.OutputName,
+		ID: j.ID, Status: j.Status, Progress: j.Progress, ItemIndex: j.ItemIndex, OutputIndex: j.OutputIndex, OutputName: j.OutputName,
 		Options: j.Options, Target: j.Target, ResolvedOptions: j.ResolvedOptions, TargetMet: j.TargetMet,
 		Achieved: j.Achieved, Compression: j.Compression, Attempts: j.Attempts, MaxAttempts: j.MaxAttempts,
 		ErrorCode: j.ErrorCode, ErrorMessage: j.ErrorMessage, SourceFile: newFile(j.SourceFile),
@@ -100,7 +118,8 @@ func newJob(j *models.Job) Job {
 
 func NewTask(t *models.Task) Task {
 	out := Task{
-		ID: t.ID, Status: t.Status, WorkflowID: t.WorkflowID, IdempotencyKey: t.IdempotencyKey,
+		ID: t.ID, Status: t.Status, ProjectID: t.ProjectID, Source: t.Source,
+		WorkflowID: t.WorkflowID, IdempotencyKey: t.IdempotencyKey,
 		Jobs: make([]Job, len(t.Jobs)), CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
 	}
 	for i := range t.Jobs {

@@ -18,6 +18,7 @@ import (
 	"transcoder/server/internal/services/apikey"
 	"transcoder/server/internal/services/jobstate"
 	"transcoder/server/internal/services/lifecycle"
+	"transcoder/server/internal/services/project"
 	"transcoder/server/internal/services/storage"
 	"transcoder/server/internal/services/task"
 	"transcoder/server/internal/services/upload"
@@ -72,7 +73,8 @@ func setup(t *testing.T, opts ...func(*Handler, *gorm.DB)) *env {
 	keys := apikey.NewService(db)
 	deleted := &[]string{}
 	files := lifecycle.NewService(db, recordingStore{deleted}, "bucket", lifecycle.Days(30, 30))
-	h := New(task.NewService(db, nil), upload.NewService(db, s3, "bucket", files), files, sign)
+	h := New(task.NewService(db, nil), upload.NewService(db, s3, "bucket", files), files, sign).
+		WithProjects(project.NewService(db))
 	for _, opt := range opts {
 		opt(h, db)
 	}
@@ -83,7 +85,8 @@ func setup(t *testing.T, opts ...func(*Handler, *gorm.DB)) *env {
 
 func (e *env) key(scopes ...string) string {
 	e.t.Helper()
-	_, plaintext, err := e.keys.Create(e.t.Context(), e.owner, "test", scopes)
+	testutil.DefaultProject(e.t, e.db, e.owner)
+	_, plaintext, err := e.keys.Create(e.t.Context(), e.owner, apikey.CreateInput{Name: "test", Scopes: scopes})
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -188,7 +191,7 @@ func TestAuthenticationAndScopes(t *testing.T) {
 
 func TestRevokedKeyIsRejected(t *testing.T) {
 	e := setup(t)
-	key, plaintext, err := e.keys.Create(t.Context(), e.owner, "k", nil)
+	key, plaintext, err := e.keys.Create(t.Context(), e.owner, apikey.CreateInput{Name: "k"})
 	if err != nil {
 		t.Fatal(err)
 	}

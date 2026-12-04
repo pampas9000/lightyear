@@ -16,6 +16,7 @@ import (
 	"transcoder/server/internal/api/response"
 	"transcoder/server/internal/services/apikey"
 	"transcoder/server/internal/services/lifecycle"
+	"transcoder/server/internal/services/project"
 	"transcoder/server/internal/services/task"
 	"transcoder/server/internal/services/upload"
 	"transcoder/server/internal/services/usage"
@@ -38,19 +39,26 @@ const (
 )
 
 type Handler struct {
-	tasks   *task.Service
-	uploads *upload.Service
-	files   *lifecycle.Service
-	sign    Signer
-	quotas  *usage.Quotas
-	limiter middleware.Limiter
-	now     func() time.Time
+	tasks    *task.Service
+	uploads  *upload.Service
+	files    *lifecycle.Service
+	sign     Signer
+	quotas   *usage.Quotas
+	projects *project.Service
+	limiter  middleware.Limiter
+	now      func() time.Time
 }
 
 // WithUsage serves GET /v1/usage from quotas and rate limits write requests
 // with limiter (nil: no limit).
 func (h *Handler) WithUsage(quotas *usage.Quotas, limiter middleware.Limiter) *Handler {
 	h.quotas, h.limiter = quotas, limiter
+	return h
+}
+
+// WithProjects serves GET /v1/projects from projects.
+func (h *Handler) WithProjects(projects *project.Service) *Handler {
+	h.projects = projects
 	return h
 }
 
@@ -82,6 +90,8 @@ func (h *Handler) Install(app fiber.Router, keys *apikey.Service) {
 	v1.Delete("/tasks/:id", write, limit, h.DeleteTask)
 
 	v1.Delete("/files/:id", write, limit, h.DeleteFile)
+
+	v1.Get("/projects", read, h.ListProjects)
 
 	v1.Get("/usage", read, h.GetUsage)
 }

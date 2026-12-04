@@ -43,6 +43,11 @@ const (
 	CodeWorkflowNotFound ResponseCode = "error.workflow.not_found"
 	CodeAPIKeyNotFound   ResponseCode = "error.api_key.not_found"
 	CodeAPIKeyLimit      ResponseCode = "error.api_key.limit_reached"
+	CodeProjectNotFound  ResponseCode = "error.project.not_found"
+	// CodeProjectConflict: the project cannot be deleted (the default
+	// project, one with tasks, or one an active API key submits into);
+	// details.reason says which.
+	CodeProjectConflict ResponseCode = "error.project.conflict"
 	// CodeIdempotencyConflict: the Idempotency-Key was used with a different request.
 	CodeIdempotencyConflict ResponseCode = "error.idempotency.conflict"
 	// CodeTaskConflict: the task's state does not allow the operation (e.g. retrying an active job).

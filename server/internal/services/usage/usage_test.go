@@ -30,7 +30,11 @@ var (
 func addJob(t *testing.T, db *gorm.DB, owner uuid.UUID, status models.JobStatus,
 	opts imageoptions.Options, target *compression.Target) models.Job {
 	t.Helper()
-	j := models.Job{OwnerID: owner, TaskID: uuid.New(), Operation: models.OpImageConvert,
+	task := models.Task{OwnerID: owner, ProjectID: uuid.New(), Source: models.TaskSourceWeb}
+	if err := db.Create(&task).Error; err != nil {
+		t.Fatal(err)
+	}
+	j := models.Job{OwnerID: owner, TaskID: task.ID, Operation: models.OpImageConvert,
 		Options: opts, Target: target, SourceFileID: uuid.New(), Status: status}
 	if err := db.Create(&j).Error; err != nil {
 		t.Fatal(err)
