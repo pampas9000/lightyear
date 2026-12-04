@@ -144,3 +144,49 @@ func TestRegisterDuplicateIsUserAlreadyExists(t *testing.T) {
 		}
 	}
 }
+
+// projectsOf returns how many projects, and how many default ones, owner has.
+func projectsOf(t *testing.T, db *gorm.DB, owner any) (all, defaults int64) {
+	t.Helper()
+	if err := db.Model(&models.Project{}).Where("owner_id = ?", owner).Count(&all).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&models.Project{}).Where("owner_id = ? AND is_default", owner).Count(&defaults).Error; err != nil {
+		t.Fatal(err)
+	}
+	return all, defaults
+}
+
+// Registration and a first OAuth login each create exactly one default
+// project with the user; a later login and a refused registration create none.
+func TestNewUsersGetOneDefaultProject(t *testing.T) {
+	db := testutil.OpenDatabase(t)
+	ctx := t.Context()
+	registered, err := NewServiceWithProviders(db, nil).Register(ctx, RegisterInput{Username: "reg", Email: "reg@example.com", Password: "password123"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewServiceWithProviders(db, nil).Register(ctx, RegisterInput{Username: "reg", Email: "x@example.com", Password: "password123"}); !errors.Is(err, ErrUserAlreadyExists) {
+		t.Fatalf("duplicate registration: %v", err)
+	}
+	s := newStubService(db, OAuthUser{ID: "g-1", Email: "oauth@example.com", Name: "oauth", Verified: true})
+	oauthUser, err := s.OAuthLogin(ctx, "stub", "code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.OAuthLogin(ctx, "stub", "code"); err != nil {
+		t.Fatal(err)
+	}
+	for name, id := range map[string]any{"register": registered.ID, "oauth": oauthUser.ID} {
+		if all, defaults := projectsOf(t, db, id); all != 1 || defaults != 1 {
+			t.Errorf("%s: %d projects, %d default; want exactly one default", name, all, defaults)
+		}
+	}
+	if n := countRows(t, db, &models.Project{}); n != 2 {
+		t.Errorf("projects = %d, want 2", n)
+	}
+	// The partial unique index holds even if code tried to add a second one.
+	if err := db.Create(&models.Project{OwnerID: registered.ID, Name: "again", IsDefault: true}).Error; err == nil {
+		t.Error("a second default project was accepted")
+	}
+}
