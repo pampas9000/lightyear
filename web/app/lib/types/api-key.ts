@@ -12,6 +12,8 @@ export interface ApiKey {
     /** First characters of the key, enough to tell keys apart. */
     prefix: string;
     scopes: ApiKeyScope[];
+    /** Where tasks submitted with the key go when the request names no project. */
+    default_project_id: string | null;
     last_used_at: string | null;
     revoked_at: string | null;
     created_at: string;

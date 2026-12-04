@@ -26,7 +26,8 @@
         "select_language": "选择语言",
         "local_transcode": "本地转码",
         "api_keys": "API 密钥",
-        "usage": "用量"
+        "usage": "用量",
+        "projects": "项目"
     },
     "sidebar": {
         "tagline": "专业媒体中枢",
@@ -76,7 +77,17 @@
         "started_time": "开始于 {time}",
         "completed_time": "完成于 {time}",
         "files_count": "{count} 个文件",
-        "failed_count": "{count} 个失败"
+        "failed_count": "{count} 个失败",
+        "records_note": "这里是处理记录，产物在保留期结束后会被删除。",
+        "project_label": "项目",
+        "all_projects": "全部项目",
+        "show_items": "展开 {count} 项",
+        "hide_items": "收起 {count} 项",
+        "source_web": "网页",
+        "source_api": "API",
+        "source_api_key": "API · {name}",
+        "source_mcp": "MCP",
+        "source_mcp_key": "MCP · {name}"
     },
     "status": {
         "PENDING": "等待中",
@@ -102,7 +113,8 @@
         "start_processing": "开始处理",
         "creating_task": "正在创建任务...",
         "task_created": "任务已创建",
-        "unsupported_file_type": "“{name}” 不是支持的图片格式，请使用 JPEG、PNG、WebP、GIF、TIFF、HEIC、AVIF 或 JPEG XL。"
+        "unsupported_file_type": "“{name}” 不是支持的图片格式，请使用 JPEG、PNG、WebP、GIF、TIFF、HEIC、AVIF 或 JPEG XL。",
+        "project_label": "项目"
     },
     "task_detail": {
         "back_to_tasks": "返回任务列表",
@@ -301,7 +313,11 @@
         "revoke_description": "使用“{name}”的请求将立即被拒绝，此操作无法撤销。",
         "toast_created": "API 密钥已创建。",
         "toast_revoked": "API 密钥已吊销。",
-        "toast_copy_failed": "无法复制到剪贴板。"
+        "toast_copy_failed": "无法复制到剪贴板。",
+        "project_label": "默认项目",
+        "project_user_default": "你的默认项目（{name}）",
+        "project_hint": "用这个 Key 提交的任务在请求没有指定 project_id 时进入这里。",
+        "project_badge": "项目：{name}"
     },
     "usage": {
         "title": "用量",
@@ -326,5 +342,29 @@
         "col_units": "单位",
         "quota_monthly_exceeded": "本月的处理配额已用完，下个月才能再创建任务。",
         "quota_storage_exceeded": "存储空间已满。请删除文件，或等文件到期。"
+    },
+    "projects": {
+        "title": "项目",
+        "description": "项目用来整理你的任务。API 与 MCP 请求可以带 project_id；不带时任务进入 API Key 的默认项目，再没有则进入你的默认项目。",
+        "sign_in_required": "登录后管理项目。",
+        "create_title": "新建项目",
+        "name_label": "名称",
+        "name_placeholder": "例如：商品图",
+        "create_button": "新建项目",
+        "list_title": "你的项目",
+        "delete_rule": "只能删除空项目。默认项目、被有效 API Key 设为默认的项目不能删除。",
+        "default_badge": "默认",
+        "copy_id": "复制项目 ID",
+        "rename": "重命名",
+        "save": "保存",
+        "delete": "删除",
+        "delete_title": "删除项目",
+        "delete_description": "删除\"{name}\"？此操作无法撤销。",
+        "toast_created": "项目已创建",
+        "toast_renamed": "项目已重命名",
+        "toast_deleted": "项目已删除",
+        "delete_blocked_default": "默认项目不能删除。",
+        "delete_blocked_has_tasks": "这个项目里还有任务，请先删除这些任务。",
+        "delete_blocked_used_by_api_key": "有效的 API Key 把这个项目设为默认，请先吊销该 Key。"
     }
 }

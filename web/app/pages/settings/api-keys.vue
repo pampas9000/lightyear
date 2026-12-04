@@ -3,6 +3,7 @@ import { ref, computed, watch } from 'vue'
 import { useAuth } from '~/composables/useAuth'
 import { parseApiError } from '~/composables/useApi'
 import { useApiKeyMutations, useApiKeys } from '~/composables/queries/api-keys'
+import { useProjects } from '~/composables/queries/projects'
 import { renderState } from '~/composables/queries/prefetch'
 import type { ApiKey, ApiKeyScope } from '~/lib/types/api-key'
 import { KeyRound, Plus, Loader2, Copy, Check, TriangleAlert, Ban } from '@lucide/vue'
@@ -11,6 +12,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select'
 import {
     Dialog,
     DialogContent,
@@ -37,6 +45,14 @@ watch(() => keysQuery.error.value, (err) => {
 })
 const { create, revoke } = useApiKeyMutations()
 
+// A key may submit into a project of its own by default. With one project
+// there is nothing to choose, so the field is hidden.
+const projectsQuery = useProjects()
+const projects = computed(() => projectsQuery.data.value ?? [])
+const USER_DEFAULT = 'user-default'
+const defaultProject = ref<string>(USER_DEFAULT)
+const projectName = (id: string | null) => projects.value.find(p => p.id === id)?.name
+
 const name = ref('')
 const scopes = ref<Record<ApiKeyScope, boolean>>({ 'tasks:read': true, 'tasks:write': true })
 const creating = computed(() => create.isPending.value)
@@ -59,10 +75,15 @@ const { dateTime: formatDate } = useTime()
 const createKey = async () => {
     if (!canCreate.value) return
     try {
-        const data = await create.mutateAsync({ name: name.value.trim(), scopes: selectedScopes.value })
+        const data = await create.mutateAsync({
+            name: name.value.trim(),
+            scopes: selectedScopes.value,
+            ...(defaultProject.value !== USER_DEFAULT ? { default_project_id: defaultProject.value } : {}),
+        })
         createdKey.value = data.key
         copied.value = false
         name.value = ''
+        defaultProject.value = USER_DEFAULT
         toast.success(t('api_keys.toast_created'))
     } catch (err) {
         toast.error(parseApiError(err).userMessage)
@@ -159,6 +180,21 @@ const revokeKey = async () => {
                     </label>
                     <p v-if="selectedScopes.length === 0" class="text-xs text-rose-600 dark:text-rose-400">{{ $t('api_keys.scope_required') }}</p>
                 </fieldset>
+                <div v-if="projects.length > 1" class="space-y-1.5 max-w-sm">
+                    <Label for="api-key-project" class="text-xs font-medium text-ink">{{ $t('api_keys.project_label') }}</Label>
+                    <Select v-model="defaultProject">
+                        <SelectTrigger id="api-key-project" class="h-8 text-sm w-full cursor-pointer">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem :value="USER_DEFAULT" class="text-sm cursor-pointer">{{ $t('api_keys.project_user_default', { name: projects.find(p => p.is_default)?.name ?? '' }) }}</SelectItem>
+                            <SelectItem v-for="p in projects.filter(p => !p.is_default)" :key="p.id" :value="p.id" class="text-sm cursor-pointer">
+                                {{ p.name }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                    <p class="text-xs text-ink-subtle">{{ $t('api_keys.project_hint') }}</p>
+                </div>
                 <Button type="submit" size="sm" class="h-8 gap-1.5 cursor-pointer" :disabled="!canCreate">
                     <Loader2 v-if="creating" class="w-3.5 h-3.5 animate-spin" />
                     <Plus v-else class="w-3.5 h-3.5" stroke-width="2.25" />
@@ -185,6 +221,10 @@ const revokeKey = async () => {
                                 </Badge>
                                 <Badge v-for="scope in key.scopes" :key="scope" variant="secondary" class="text-[11px] font-mono">
                                     {{ scope }}
+                                </Badge>
+                                <Badge v-if="key.default_project_id && projectName(key.default_project_id)" variant="outline"
+                                    class="text-[11px] border-hairline text-ink-muted">
+                                    {{ $t('api_keys.project_badge', { name: projectName(key.default_project_id) }) }}
                                 </Badge>
                             </div>
                             <p class="text-xs text-ink-subtle tabular-nums">

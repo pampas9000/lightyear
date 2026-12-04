@@ -26,7 +26,8 @@
         "select_language": "Select Language",
         "local_transcode": "Local Transcode",
         "api_keys": "API Keys",
-        "usage": "Usage"
+        "usage": "Usage",
+        "projects": "Projects"
     },
     "sidebar": {
         "tagline": "Premium Media Hub",
@@ -76,7 +77,17 @@
         "started_time": "Started {time}",
         "completed_time": "Completed {time}",
         "files_count": "{count} files",
-        "failed_count": "{count} failed"
+        "failed_count": "{count} failed",
+        "records_note": "These are processing records. Outputs are deleted when their retention period ends.",
+        "project_label": "Project",
+        "all_projects": "All projects",
+        "show_items": "Show {count} items",
+        "hide_items": "Hide {count} items",
+        "source_web": "Web",
+        "source_api": "API",
+        "source_api_key": "API · {name}",
+        "source_mcp": "MCP",
+        "source_mcp_key": "MCP · {name}"
     },
     "status": {
         "PENDING": "Pending",
@@ -102,7 +113,8 @@
         "start_processing": "Start Processing",
         "creating_task": "Creating Task...",
         "task_created": "Task Created",
-        "unsupported_file_type": "“{name}” is not a supported image. Use JPEG, PNG, WebP, GIF, TIFF, HEIC, AVIF or JPEG XL."
+        "unsupported_file_type": "“{name}” is not a supported image. Use JPEG, PNG, WebP, GIF, TIFF, HEIC, AVIF or JPEG XL.",
+        "project_label": "Project"
     },
     "task_detail": {
         "back_to_tasks": "Back to Tasks",
@@ -301,7 +313,11 @@
         "revoke_description": "Requests using “{name}” will be rejected immediately. This cannot be undone.",
         "toast_created": "API key created.",
         "toast_revoked": "API key revoked.",
-        "toast_copy_failed": "Could not copy to the clipboard."
+        "toast_copy_failed": "Could not copy to the clipboard.",
+        "project_label": "Default project",
+        "project_user_default": "Your default project ({name})",
+        "project_hint": "Tasks submitted with this key go here unless the request sets project_id.",
+        "project_badge": "Project: {name}"
     },
     "usage": {
         "title": "Usage",
@@ -326,5 +342,29 @@
         "col_units": "Units",
         "quota_monthly_exceeded": "This month's processing quota is used up. New tasks are accepted again next month.",
         "quota_storage_exceeded": "Your storage is full. Delete files or wait for them to expire."
+    },
+    "projects": {
+        "title": "Projects",
+        "description": "Projects group your tasks. API and MCP requests can set project_id; without it a task goes to the API key's default project, then to your default project.",
+        "sign_in_required": "Sign in to manage your projects.",
+        "create_title": "Create a project",
+        "name_label": "Name",
+        "name_placeholder": "e.g. Product photos",
+        "create_button": "Create project",
+        "list_title": "Your projects",
+        "delete_rule": "Only empty projects can be deleted. The default project, and a project an active API key uses by default, cannot be deleted.",
+        "default_badge": "Default",
+        "copy_id": "Copy the project ID",
+        "rename": "Rename",
+        "save": "Save",
+        "delete": "Delete",
+        "delete_title": "Delete project",
+        "delete_description": "Delete \"{name}\"? This cannot be undone.",
+        "toast_created": "Project created",
+        "toast_renamed": "Project renamed",
+        "toast_deleted": "Project deleted",
+        "delete_blocked_default": "The default project cannot be deleted.",
+        "delete_blocked_has_tasks": "This project still has tasks. Delete them first.",
+        "delete_blocked_used_by_api_key": "An active API key uses this project by default. Revoke the key first."
     }
 }
