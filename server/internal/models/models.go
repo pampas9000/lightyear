@@ -211,6 +211,10 @@ const OpImageConvert = "image.convert"
 
 // Job is one unit of work: one source file turned into one output.
 //
+// ItemIndex is the position of the job's source in the request's items, so
+// the jobs of one item form one row of the task even when the same file is
+// listed twice.
+//
 // NextRunAt is set whenever a job becomes PENDING and cleared when it is
 // claimed; dispatch only picks PENDING jobs with next_run_at <= now. The
 // dispatch indexes are partial and include the primary key, so
@@ -220,6 +224,7 @@ type Job struct {
 	OwnerID         uuid.UUID             `gorm:"type:uuid;not null;index" json:"owner_id"`
 	TaskID          uuid.UUID             `gorm:"type:uuid;not null;index" json:"task_id"`
 	WorkflowID      *uuid.UUID            `gorm:"type:uuid" json:"workflow_id,omitempty"`
+	ItemIndex       int                   `gorm:"not null;default:0" json:"item_index"`
 	OutputIndex     int                   `gorm:"not null;default:0" json:"output_index"`
 	OutputName      string                `gorm:"type:varchar(64);not null;default:''" json:"output_name,omitempty"`
 	Operation       string                `gorm:"type:varchar(32);not null" json:"operation"`
@@ -326,16 +331,45 @@ func (m *OutboxMessage) BeforeCreate(tx *gorm.DB) error {
 
 func (OutboxMessage) TableName() string { return "outbox_messages" }
 
+// Task sources: the entry point a task was submitted through.
+const (
+	TaskSourceWeb = "web"
+	TaskSourceAPI = "api"
+	TaskSourceMCP = "mcp"
+)
+
+// TaskSources lists every task source.
+var TaskSources = []string{TaskSourceWeb, TaskSourceAPI, TaskSourceMCP}
+
+// Task is one submission. ProjectID, Source and APIKeyID are set when the
+// task is created and never change; APIKeyID is the key a /v1 or MCP
+// request authenticated with. The (owner_id, project_id, created_at) index
+// is created by schema.Migrate.
 type Task struct {
 	Base
 	Status             TaskStatus `gorm:"type:varchar(20);default:'PENDING'" json:"status"`
 	OwnerID            uuid.UUID  `gorm:"not null;uniqueIndex:idx_tasks_owner_idempotency,priority:1;column:owner_id" json:"owner_id"`
 	Owner              User       `gorm:"foreignKey:OwnerID" json:"owner,omitempty"`
+	ProjectID          uuid.UUID  `gorm:"type:uuid;not null" json:"project_id"`
+	Source             string     `gorm:"type:varchar(8);not null" json:"source"`
+	APIKeyID           *uuid.UUID `gorm:"type:uuid" json:"api_key_id,omitempty"`
+	APIKey             *APIKey    `gorm:"foreignKey:APIKeyID" json:"api_key,omitempty"`
 	Jobs               []Job      `gorm:"foreignKey:TaskID" json:"jobs,omitempty"`
 	WorkflowID         *uuid.UUID `json:"workflow_id,omitempty"`
 	Workflow           *Workflow  `gorm:"foreignKey:WorkflowID" json:"workflow,omitempty"`
 	IdempotencyKey     *string    `gorm:"type:varchar(255);uniqueIndex:idx_tasks_owner_idempotency,priority:2;column:idempotency_key" json:"idempotency_key,omitempty"`
 	RequestFingerprint string     `gorm:"type:varchar(64);column:request_fingerprint" json:"request_fingerprint,omitempty"`
+}
+
+// Project groups a user's tasks. It has no end: tasks keep arriving into it.
+// Every user has exactly one default project (IsDefault), created with the
+// user; the partial unique index enforcing that is created by
+// schema.Migrate. services/project decides which projects may be deleted.
+type Project struct {
+	Base
+	OwnerID   uuid.UUID `gorm:"type:uuid;not null;index" json:"-"`
+	Name      string    `gorm:"type:varchar(64);not null" json:"name"`
+	IsDefault bool      `gorm:"not null;default:false" json:"is_default"`
 }
 
 // Workflow is a saved set of output options.
@@ -351,13 +385,16 @@ type Workflow struct {
 // the plaintext is shown once, when the key is created.
 type APIKey struct {
 	Base
-	OwnerID    uuid.UUID   `gorm:"type:uuid;not null;index" json:"-"`
-	Name       string      `gorm:"type:varchar(64);not null" json:"name"`
-	Prefix     string      `gorm:"type:varchar(16);not null" json:"prefix"`
-	KeyHash    string      `gorm:"type:varchar(64);not null;uniqueIndex" json:"-"`
-	Scopes     StringArray `gorm:"type:text[];not null" json:"scopes"`
-	LastUsedAt *time.Time  `json:"last_used_at"`
-	RevokedAt  *time.Time  `json:"revoked_at"`
+	OwnerID uuid.UUID   `gorm:"type:uuid;not null;index" json:"-"`
+	Name    string      `gorm:"type:varchar(64);not null" json:"name"`
+	Prefix  string      `gorm:"type:varchar(16);not null" json:"prefix"`
+	KeyHash string      `gorm:"type:varchar(64);not null;uniqueIndex" json:"-"`
+	Scopes  StringArray `gorm:"type:text[];not null" json:"scopes"`
+	// DefaultProjectID is where tasks submitted with this key go when the
+	// request names no project. It does not limit access to other projects.
+	DefaultProjectID *uuid.UUID `gorm:"type:uuid" json:"default_project_id"`
+	LastUsedAt       *time.Time `json:"last_used_at"`
+	RevokedAt        *time.Time `json:"revoked_at"`
 }
 
 func (APIKey) TableName() string { return "api_keys" }
@@ -376,8 +413,9 @@ const (
 )
 
 // UsageRecord is one metered event, the ledger behind quotas and
-// GET /v1/usage. It keeps job and task ids without foreign keys, so deleting
-// a task does not remove its usage. Attempt events are unique per
+// GET /v1/usage. It keeps job, task and project ids without foreign keys, so
+// deleting a task does not remove its usage; ProjectID is the task's project,
+// copied when the record is written. Attempt events are unique per
 // (attempt_id, kind), so a replayed result is not counted twice.
 type UsageRecord struct {
 	ID           uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
@@ -387,6 +425,7 @@ type UsageRecord struct {
 	AttemptID    *uuid.UUID `gorm:"type:uuid;uniqueIndex:idx_usage_records_attempt_kind,priority:1"`
 	JobID        uuid.UUID  `gorm:"type:uuid;not null"`
 	TaskID       uuid.UUID  `gorm:"type:uuid;not null"`
+	ProjectID    uuid.UUID  `gorm:"type:uuid;not null"`
 	Units        int64      `gorm:"not null;default:0"`
 	EncodeRounds int        `gorm:"not null;default:0"`
 	ComputeMS    int64      `gorm:"not null;default:0"`
