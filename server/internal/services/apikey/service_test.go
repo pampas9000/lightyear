@@ -17,7 +17,7 @@ func TestCreateStoresOnlyTheHash(t *testing.T) {
 	db := testutil.OpenDatabase(t)
 	s := NewService(db)
 	owner := uuid.New()
-	key, plaintext, err := s.Create(t.Context(), owner, "  ci  ", nil)
+	key, plaintext, err := s.Create(t.Context(), owner, CreateInput{Name: "  ci  "})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func TestCreateStoresOnlyTheHash(t *testing.T) {
 	if stored.KeyHash != Hash(plaintext) || strings.Contains(stored.KeyHash, plaintext[len(KeyPrefix):]) {
 		t.Fatalf("stored hash %q does not match the key", stored.KeyHash)
 	}
-	_, again, err := s.Create(t.Context(), owner, "ci", nil)
+	_, again, err := s.Create(t.Context(), owner, CreateInput{Name: "ci"})
 	if err != nil || again == plaintext {
 		t.Fatalf("second key: %v (same plaintext: %v)", err, again == plaintext)
 	}
@@ -53,11 +53,11 @@ func TestCreateValidatesInput(t *testing.T) {
 		"long name":     {strings.Repeat("x", 65), nil, ErrInvalidName},
 		"unknown scope": {"k", []string{"tasks:read", "admin"}, ErrInvalidScopes},
 	} {
-		if _, _, err := s.Create(t.Context(), owner, test.name, test.scopes); !errors.Is(err, test.err) {
+		if _, _, err := s.Create(t.Context(), owner, CreateInput{Name: test.name, Scopes: test.scopes}); !errors.Is(err, test.err) {
 			t.Errorf("%s: got %v, want %v", name, err, test.err)
 		}
 	}
-	key, _, err := s.Create(t.Context(), owner, "k", []string{ScopeTasksWrite, ScopeTasksRead, ScopeTasksWrite})
+	key, _, err := s.Create(t.Context(), owner, CreateInput{Name: "k", Scopes: []string{ScopeTasksWrite, ScopeTasksRead, ScopeTasksWrite}})
 	if err != nil || !slices.Equal(key.Scopes, []string{ScopeTasksRead, ScopeTasksWrite}) {
 		t.Fatalf("scopes not normalized: %v %v", key, err)
 	}
@@ -69,19 +69,19 @@ func TestActiveKeyLimit(t *testing.T) {
 	owner := uuid.New()
 	var first *models.APIKey
 	for i := range MaxActiveKeys {
-		key, _, err := s.Create(t.Context(), owner, "k", nil)
+		key, _, err := s.Create(t.Context(), owner, CreateInput{Name: "k"})
 		if err != nil {
 			t.Fatalf("key %d: %v", i, err)
 		}
 		first = key
 	}
-	if _, _, err := s.Create(t.Context(), owner, "k", nil); !errors.Is(err, ErrTooManyKeys) {
+	if _, _, err := s.Create(t.Context(), owner, CreateInput{Name: "k"}); !errors.Is(err, ErrTooManyKeys) {
 		t.Fatalf("expected limit error, got %v", err)
 	}
 	if _, err := s.Revoke(t.Context(), owner, first.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.Create(t.Context(), owner, "k", nil); err != nil {
+	if _, _, err := s.Create(t.Context(), owner, CreateInput{Name: "k"}); err != nil {
 		t.Fatalf("revoking should free a slot: %v", err)
 	}
 }
@@ -92,7 +92,7 @@ func TestAuthenticateRevokeAndLastUsed(t *testing.T) {
 	clock := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return clock }
 	owner := uuid.New()
-	key, plaintext, err := s.Create(t.Context(), owner, "k", []string{ScopeTasksRead})
+	key, plaintext, err := s.Create(t.Context(), owner, CreateInput{Name: "k", Scopes: []string{ScopeTasksRead}})
 	if err != nil {
 		t.Fatal(err)
 	}

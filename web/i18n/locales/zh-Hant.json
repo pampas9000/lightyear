@@ -26,7 +26,8 @@
         "select_language": "選擇語言",
         "local_transcode": "本地轉碼",
         "api_keys": "API 金鑰",
-        "usage": "用量"
+        "usage": "用量",
+        "projects": "專案"
     },
     "sidebar": {
         "tagline": "專業媒體中樞",
@@ -76,7 +77,17 @@
         "started_time": "開始於 {time}",
         "completed_time": "完成於 {time}",
         "files_count": "{count} 個文件",
-        "failed_count": "{count} 個失敗"
+        "failed_count": "{count} 個失敗",
+        "records_note": "這裡是處理紀錄，產物在保留期結束後會被刪除。",
+        "project_label": "專案",
+        "all_projects": "全部專案",
+        "show_items": "展開 {count} 項",
+        "hide_items": "收合 {count} 項",
+        "source_web": "網頁",
+        "source_api": "API",
+        "source_api_key": "API · {name}",
+        "source_mcp": "MCP",
+        "source_mcp_key": "MCP · {name}"
     },
     "status": {
         "PENDING": "等待中",
@@ -102,7 +113,8 @@
         "start_processing": "開始處理",
         "creating_task": "正在創建任務...",
         "task_created": "任務已創建",
-        "unsupported_file_type": "「{name}」不是支援的圖片格式，請使用 JPEG、PNG、WebP、GIF、TIFF、HEIC、AVIF 或 JPEG XL。"
+        "unsupported_file_type": "「{name}」不是支援的圖片格式，請使用 JPEG、PNG、WebP、GIF、TIFF、HEIC、AVIF 或 JPEG XL。",
+        "project_label": "專案"
     },
     "task_detail": {
         "back_to_tasks": "返回任務列表",
@@ -301,7 +313,11 @@
         "revoke_description": "使用「{name}」的請求將立即被拒絕，此操作無法復原。",
         "toast_created": "API 金鑰已建立。",
         "toast_revoked": "API 金鑰已撤銷。",
-        "toast_copy_failed": "無法複製到剪貼簿。"
+        "toast_copy_failed": "無法複製到剪貼簿。",
+        "project_label": "預設專案",
+        "project_user_default": "你的預設專案（{name}）",
+        "project_hint": "用這個 Key 提交的任務在請求沒有指定 project_id 時進入這裡。",
+        "project_badge": "專案：{name}"
     },
     "usage": {
         "title": "用量",
@@ -326,5 +342,29 @@
         "col_units": "單位",
         "quota_monthly_exceeded": "本月的處理配額已用完，下個月才能再建立任務。",
         "quota_storage_exceeded": "儲存空間已滿。請刪除檔案，或等檔案到期。"
+    },
+    "projects": {
+        "title": "專案",
+        "description": "專案用來整理你的任務。API 與 MCP 請求可以帶 project_id；不帶時任務進入 API Key 的預設專案，再沒有則進入你的預設專案。",
+        "sign_in_required": "登入後管理專案。",
+        "create_title": "新增專案",
+        "name_label": "名稱",
+        "name_placeholder": "例如：商品圖",
+        "create_button": "新增專案",
+        "list_title": "你的專案",
+        "delete_rule": "只能刪除空專案。預設專案、被有效 API Key 設為預設的專案不能刪除。",
+        "default_badge": "預設",
+        "copy_id": "複製專案 ID",
+        "rename": "重新命名",
+        "save": "儲存",
+        "delete": "刪除",
+        "delete_title": "刪除專案",
+        "delete_description": "刪除「{name}」？此操作無法復原。",
+        "toast_created": "專案已建立",
+        "toast_renamed": "專案已重新命名",
+        "toast_deleted": "專案已刪除",
+        "delete_blocked_default": "預設專案不能刪除。",
+        "delete_blocked_has_tasks": "這個專案裡還有任務，請先刪除這些任務。",
+        "delete_blocked_used_by_api_key": "有效的 API Key 把這個專案設為預設，請先撤銷該 Key。"
     }
 }

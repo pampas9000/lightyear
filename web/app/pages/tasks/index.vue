@@ -1,16 +1,20 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { describe } from '~/lib/image-options'
 import type { Task, TaskStatus } from '~/lib/types/task'
 import { useTaskList, useTaskMutations } from '~/composables/queries/tasks'
+import { useProjects } from '~/composables/queries/projects'
 import { renderState } from '~/composables/queries/prefetch'
+import { groupItems, itemCount, ITEMS_EXPANDED_UP_TO } from '~/lib/task-items'
+import TaskItemRows from '~/components/task/TaskItemRows.vue'
 import {
     Activity, Clock, CheckCircle2, AlertCircle,
     Plus, Loader2, Calendar, RotateCcw,
     Database, Cpu, Video, FileVideo, FileImage,
     Check, MoreVertical, FileX, Filter, Search,
     ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
-    ArrowUpRight
+    ArrowUpRight, FolderKanban, Globe, KeyRound, Bot
 } from '@lucide/vue'
 import {
     Card,
@@ -52,8 +56,33 @@ const retryingTasks = ref<Record<string, boolean>>({})
 const currentPage = ref(1)
 const itemsPerPage = 12
 const statusFilter = ref("ALL")
+
+// The project filter lives in the URL (?project=), so a filtered list can be
+// linked to and survives going back from a task. With one project there is
+// nothing to switch between, and the switcher is hidden.
+const ALL_PROJECTS = 'all'
+const route = useRoute()
+const router = useRouter()
+const projectsQuery = useProjects()
+const projects = computed(() => projectsQuery.data.value ?? [])
+const multiProject = computed(() => projects.value.length > 1)
+const projectFilter = computed<string>({
+    get: () => (typeof route.query.project === 'string' && route.query.project) || ALL_PROJECTS,
+    set: (value) => {
+        const { project: _drop, ...rest } = route.query
+        void router.replace({ query: value === ALL_PROJECTS ? rest : { ...rest, project: value } })
+    },
+})
+const selectedProject = computed(() =>
+    projectFilter.value === ALL_PROJECTS ? undefined : projectFilter.value,
+)
+const projectName = (id: string) => projects.value.find(p => p.id === id)?.name
+const newTaskLink = computed(() =>
+    selectedProject.value ? { path: '/tasks/new', query: { project: selectedProject.value } } : '/tasks/new',
+)
+
 // A new filter starts from its first page.
-watch(statusFilter, () => {
+watch([statusFilter, projectFilter], () => {
     currentPage.value = 1
 })
 
@@ -61,6 +90,7 @@ const listQuery = useTaskList(() => ({
     page: currentPage.value,
     limit: itemsPerPage,
     status: statusFilter.value === 'ALL' ? undefined : statusFilter.value,
+    projectId: selectedProject.value,
 }))
 const tasks = computed<Task[] | null>(() => listQuery.data.value?.items ?? null)
 const totalTasks = computed(() => listQuery.data.value?.total ?? 0)
@@ -70,6 +100,22 @@ const listState = renderState(listQuery)
 const loading = computed(() => listState.loading.value || listQuery.isPlaceholderData.value)
 
 const { retry } = useTaskMutations()
+
+// Tasks with several items list one row per item; more than
+// ITEMS_EXPANDED_UP_TO start collapsed. A toggle overrides the default.
+const expandedTasks = ref<Record<string, boolean>>({})
+const isExpanded = (task: Task) => expandedTasks.value[task.id] ?? itemCount(task) <= ITEMS_EXPANDED_UP_TO
+const singleItemName = (task: Task) => (itemCount(task) === 1 ? groupItems(task.jobs ?? [])[0]?.name : undefined)
+
+// Where a task came from: the console, or an API key over /v1 or MCP.
+const sourceLabel = (task: Task) => {
+    const key = task.api_key?.name
+    switch (task.source) {
+        case 'api': return key ? $t('tasks.source_api_key', { name: key }) : $t('tasks.source_api')
+        case 'mcp': return key ? $t('tasks.source_mcp_key', { name: key }) : $t('tasks.source_mcp')
+        default: return $t('tasks.source_web')
+    }
+}
 
 const retryTask = async (taskObj: Task) => {
     retryingTasks.value[taskObj.id] = true
@@ -183,9 +229,24 @@ const getMediaFlow = (task: Task) => {
             <div>
                 <h1 class="text-xl font-semibold tracking-tight text-ink">{{ $t('dashboard.title') }}</h1>
                 <p class="mt-1 text-sm text-ink-subtle tabular-nums">{{ totalTasks }} {{ $t('nav.tasks') }}</p>
+                <p class="mt-0.5 text-xs text-ink-subtle">{{ $t('tasks.records_note') }}</p>
             </div>
             <div class="flex items-center gap-2">
-                <NuxtLink to="/tasks/new">
+                <Select v-if="multiProject" v-model="projectFilter">
+                    <SelectTrigger class="w-[200px] h-8 text-xs text-ink cursor-pointer" :aria-label="$t('tasks.project_label')">
+                        <FolderKanban class="w-3.5 h-3.5 mr-1.5 text-ink-subtle" />
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent class="bg-popover border-hairline rounded-lg text-ink shadow-md">
+                        <SelectGroup>
+                            <SelectItem :value="ALL_PROJECTS" class="text-xs font-medium cursor-pointer">{{ $t('tasks.all_projects') }}</SelectItem>
+                            <SelectItem v-for="p in projects" :key="p.id" :value="p.id" class="text-xs font-medium cursor-pointer">
+                                {{ p.name }}
+                            </SelectItem>
+                        </SelectGroup>
+                    </SelectContent>
+                </Select>
+                <NuxtLink :to="newTaskLink">
                     <Button size="sm" class="h-8 px-3 text-xs gap-1.5 cursor-pointer">
                         <Plus class="w-3.5 h-3.5" stroke-width="2.25" />
                         <span>{{ $t('nav.new_task') }}</span>
@@ -232,9 +293,8 @@ const getMediaFlow = (task: Task) => {
             <!-- Display Task List (Compact Rows) -->
             <div v-else-if="tasks && tasks.length > 0" class="flex flex-col">
                 <div class="divide-y divide-hairline">
+                    <div v-for="task in tasks" :key="task.id">
                     <NuxtLink
-                        v-for="task in tasks"
-                        :key="task.id"
                         :to="'/tasks/' + task.id"
                         class="px-5 py-3 flex items-center gap-4 hover:bg-surface-2 transition-colors group cursor-pointer block"
                     >
@@ -256,6 +316,9 @@ const getMediaFlow = (task: Task) => {
                                     <span class="text-[11px] text-ink-subtle tabular-nums">
                                         {{ time(task.created_at) }}
                                     </span>
+                                    <span v-if="singleItemName(task)" class="text-xs text-ink-muted truncate max-w-[16rem]" :title="singleItemName(task)">
+                                        {{ singleItemName(task) }}
+                                    </span>
                                 </div>
                                 <div class="flex items-center gap-2 text-xs text-ink-subtle font-medium flex-wrap">
                                     <span class="font-medium text-ink-muted bg-surface-2 px-1.5 py-0.5 rounded text-[10px] font-mono uppercase">
@@ -270,8 +333,22 @@ const getMediaFlow = (task: Task) => {
                                     </span>
                                     <div class="w-1 h-1 rounded-full bg-hairline-strong"></div>
                                     <span class="text-xs text-ink-subtle font-mono">
-                                        {{ $t('tasks.files_count', { count: task.jobs?.length || 0 }) }}
+                                        {{ $t('tasks.files_count', { count: itemCount(task) }) }}
                                     </span>
+                                    <div class="w-1 h-1 rounded-full bg-hairline-strong"></div>
+                                    <span class="inline-flex items-center gap-1 text-[11px] text-ink-subtle" data-testid="task-source">
+                                        <KeyRound v-if="task.source === 'api'" class="w-3 h-3" />
+                                        <Bot v-else-if="task.source === 'mcp'" class="w-3 h-3" />
+                                        <Globe v-else class="w-3 h-3" />
+                                        {{ sourceLabel(task) }}
+                                    </span>
+                                    <template v-if="multiProject && !selectedProject && projectName(task.project_id)">
+                                        <div class="w-1 h-1 rounded-full bg-hairline-strong"></div>
+                                        <span class="inline-flex items-center gap-1 text-[11px] text-ink-subtle">
+                                            <FolderKanban class="w-3 h-3" />
+                                            {{ projectName(task.project_id) }}
+                                        </span>
+                                    </template>
                                     <div class="w-1 h-1 rounded-full bg-hairline-strong"></div>
                                     <span class="font-mono text-xs">
                                         {{ task.status === 'COMPLETED' ? $t('tasks.completed_time', { time: relative(task.updated_at) }) : $t('tasks.started_time', { time: relative(task.created_at) }) }}
@@ -322,6 +399,9 @@ const getMediaFlow = (task: Task) => {
                             <ArrowUpRight class="w-4 h-4 text-ink-subtle group-hover:text-primary transition-colors" />
                         </div>
                     </NuxtLink>
+                    <TaskItemRows v-if="itemCount(task) > 1" :jobs="task.jobs ?? []" :task-id="task.id"
+                        :expanded="isExpanded(task)" @update:expanded="v => (expandedTasks[task.id] = v)" />
+                    </div>
                 </div>
 
                 <!-- Compact Pagination Footer -->
@@ -368,7 +448,7 @@ const getMediaFlow = (task: Task) => {
                 <p class="text-xs text-ink-subtle max-w-xs mx-auto mb-4">
                     {{ $t('dashboard.no_tasks_desc') }}
                 </p>
-                <NuxtLink to="/tasks/new">
+                <NuxtLink :to="newTaskLink">
                     <Button size="sm" class="bg-primary hover:bg-primary-hover text-primary-foreground font-semibold px-4 h-8 text-xs rounded-lg transition-all cursor-pointer shadow-xs">
                         {{ $t('dashboard.create_first') }}
                     </Button>

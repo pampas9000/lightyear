@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"transcoder/server/internal/models"
 	"transcoder/server/internal/schema"
 
 	"github.com/google/uuid"
@@ -72,4 +73,18 @@ var checks []func(*testing.T, *gorm.DB)
 // file's init, e.g. to assert invariants after every test of a package.
 func CheckAtEnd(check func(*testing.T, *gorm.DB)) {
 	checks = append(checks, check)
+}
+
+// DefaultProject returns owner's default project, creating it first if the
+// owner has none. Users created through services/auth already have one;
+// tests that make up owner ids call this before submitting tasks.
+func DefaultProject(t *testing.T, db *gorm.DB, owner uuid.UUID) uuid.UUID {
+	t.Helper()
+	var p models.Project
+	err := db.Where("owner_id = ? AND is_default", owner).
+		Attrs(models.Project{OwnerID: owner, Name: "Default", IsDefault: true}).FirstOrCreate(&p).Error
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p.ID
 }

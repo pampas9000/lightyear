@@ -9,6 +9,7 @@ import (
 	"transcoder/server/internal/services/orchestrator"
 	taskservice "transcoder/server/internal/services/task"
 	taskqueue "transcoder/server/internal/task"
+	"transcoder/server/internal/testutil"
 
 	"github.com/google/uuid"
 )
@@ -104,12 +105,13 @@ func TestAttemptPastExecutionLimitIsExpiredAndRetried(t *testing.T) {
 func TestTargetJobUsesItsOwnExecutionLimit(t *testing.T) {
 	f := newFixture(t, orchestrator.Limits{ExecutionLimit: time.Minute, TargetExecutionLimit: 5 * time.Minute})
 	owner := uuid.New()
+	testutil.DefaultProject(t, f.db, owner)
 	file := models.File{OwnerID: owner, Status: "UPLOADED", Name: "photo.png", Path: "uploads/" + uuid.NewString() + ".png"}
 	if err := f.db.Create(&file).Error; err != nil {
 		t.Fatal(err)
 	}
 	task, err := f.tasks.CreateTask(t.Context(), taskservice.CreateTaskInput{
-		OwnerID: owner, Items: []taskservice.TaskItemInput{{FileID: file.ID}},
+		Source: models.TaskSourceWeb, OwnerID: owner, Items: []taskservice.TaskItemInput{{FileID: file.ID}},
 		Outputs: json.RawMessage(`[{"options":{"format":"avif"},"target":{"max_bytes":50000}},{"options":{"format":"webp"}}]`),
 	})
 	if err != nil {

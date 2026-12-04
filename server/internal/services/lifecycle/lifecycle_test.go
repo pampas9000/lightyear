@@ -110,12 +110,15 @@ func setup(t *testing.T) *env {
 	t.Helper()
 	db := testutil.OpenDatabase(t)
 	store := &fakeStore{}
+	owner := uuid.New()
+	testutil.DefaultProject(t, db, owner)
 	return &env{t: t, db: db, store: store, svc: NewService(db, store, "bucket", Days(30, 30)),
-		tasks: task.NewService(db, nil), owner: uuid.New()}
+		tasks: task.NewService(db, nil), owner: owner}
 }
 
 func (e *env) source(name string) models.File {
 	e.t.Helper()
+	testutil.DefaultProject(e.t, e.db, e.owner)
 	now := time.Now()
 	f := models.File{OwnerID: e.owner, Name: name, Path: "uploads/" + e.owner.String() + "/" + uuid.NewString() + ".png",
 		Status: models.FileUploaded, Size: 1000, UploadedAt: &now}
@@ -128,7 +131,7 @@ func (e *env) source(name string) models.File {
 func (e *env) submit(src uuid.UUID, quality int) *models.Task {
 	e.t.Helper()
 	t, err := e.tasks.CreateTask(e.t.Context(), task.CreateTaskInput{
-		OwnerID: e.owner, Items: []task.TaskItemInput{{FileID: src}},
+		Source: models.TaskSourceWeb, OwnerID: e.owner, Items: []task.TaskItemInput{{FileID: src}},
 		Options: []byte(`{"format":"webp","quality":` + itoa(quality) + `}`),
 	})
 	if err != nil {
@@ -317,7 +320,7 @@ func TestSourceOfUnfinishedJobIsKept(t *testing.T) {
 // retried until then.
 func TestUnfetchedURLSourceExpires(t *testing.T) {
 	e := setup(t)
-	tk, err := e.tasks.CreateTask(t.Context(), task.CreateTaskInput{OwnerID: e.owner,
+	tk, err := e.tasks.CreateTask(t.Context(), task.CreateTaskInput{Source: models.TaskSourceWeb, OwnerID: e.owner,
 		Items: []task.TaskItemInput{{URL: "https://example.com/a.png"}}, Options: []byte(`{"format":"webp"}`)})
 	if err != nil {
 		t.Fatal(err)
@@ -372,7 +375,7 @@ func TestUnfetchedURLSourceExpires(t *testing.T) {
 func TestUnfetchedURLSourceKeptWithoutRetention(t *testing.T) {
 	e := setup(t)
 	e.svc = NewService(e.db, e.store, "bucket", Days(0, 30))
-	tk, err := e.tasks.CreateTask(t.Context(), task.CreateTaskInput{OwnerID: e.owner,
+	tk, err := e.tasks.CreateTask(t.Context(), task.CreateTaskInput{Source: models.TaskSourceWeb, OwnerID: e.owner,
 		Items: []task.TaskItemInput{{URL: "https://example.com/a.png"}}, Options: []byte(`{"format":"webp"}`)})
 	if err != nil {
 		t.Fatal(err)

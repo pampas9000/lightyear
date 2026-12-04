@@ -116,6 +116,7 @@ func newFixture(t *testing.T, limits orchestrator.Limits) fixture {
 // submit creates a task of count single-output jobs for owner.
 func (f fixture) submit(t *testing.T, owner uuid.UUID, count int) *models.Task {
 	t.Helper()
+	testutil.DefaultProject(t, f.db, owner)
 	var items []taskservice.TaskItemInput
 	for range count {
 		file := models.File{OwnerID: owner, Status: "UPLOADED", Name: "photo.png", Path: "uploads/" + uuid.NewString() + ".png"}
@@ -125,7 +126,7 @@ func (f fixture) submit(t *testing.T, owner uuid.UUID, count int) *models.Task {
 		items = append(items, taskservice.TaskItemInput{FileID: file.ID})
 	}
 	task, err := f.tasks.CreateTask(t.Context(), taskservice.CreateTaskInput{
-		OwnerID: owner, Items: items, Options: json.RawMessage(`{"format":"avif"}`)})
+		Source: models.TaskSourceWeb, OwnerID: owner, Items: items, Options: json.RawMessage(`{"format":"avif"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -528,10 +529,11 @@ func TestTargetDispatchAndMultiOutputCompletion(t *testing.T) {
 	if err := db.Create(&file).Error; err != nil {
 		t.Fatal(err)
 	}
+	testutil.DefaultProject(t, db, owner)
 	tasks := taskservice.NewService(db, nil)
 	parent, err := tasks.CreateTask(t.Context(), taskservice.CreateTaskInput{
-		OwnerID: owner,
-		Items:   []taskservice.TaskItemInput{{FileID: file.ID}},
+		Source: models.TaskSourceWeb, OwnerID: owner,
+		Items: []taskservice.TaskItemInput{{FileID: file.ID}},
 		Outputs: json.RawMessage(`[
 			{"name":"preview","options":{"format":"avif"},"target":{"max_bytes":50000}},
 			{"options":{"format":"webp","quality":80}}

@@ -7,6 +7,8 @@ export interface TaskListParams {
     limit: number;
     /** A TaskStatus, or undefined for every status. */
     status?: string;
+    /** A project id, or undefined for every project. */
+    projectId?: string;
 }
 
 export const queryKeys = {
@@ -26,6 +28,9 @@ export const queryKeys = {
     },
     apiKeys: {
         all: ["api-keys"] as const,
+    },
+    projects: {
+        all: ["projects"] as const,
     },
     usage: {
         all: ["usage"] as const,

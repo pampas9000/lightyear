@@ -115,7 +115,7 @@ func TestDeleteFile(t *testing.T) {
 	if f, err := e.svc.DeleteFile(t.Context(), e.owner, src.ID); err != nil || f.Status != models.FileDeleted {
 		t.Fatalf("second delete: %v", err)
 	}
-	if _, err := e.tasks.CreateTask(t.Context(), task.CreateTaskInput{OwnerID: e.owner,
+	if _, err := e.tasks.CreateTask(t.Context(), task.CreateTaskInput{Source: models.TaskSourceWeb, OwnerID: e.owner,
 		Items: []task.TaskItemInput{{FileID: src.ID}}, Options: []byte(`{"format":"webp"}`)}); !errors.Is(err, task.ErrFileNotFound) {
 		t.Fatalf("submit deleted source: %v", err)
 	}
@@ -138,7 +138,7 @@ func TestDeleteFile(t *testing.T) {
 
 func TestDeleteURLSource(t *testing.T) {
 	e := setup(t)
-	tk, err := e.tasks.CreateTask(t.Context(), task.CreateTaskInput{OwnerID: e.owner,
+	tk, err := e.tasks.CreateTask(t.Context(), task.CreateTaskInput{Source: models.TaskSourceWeb, OwnerID: e.owner,
 		Items: []task.TaskItemInput{{URL: "https://example.com/a.png"}}, Options: []byte(`{"format":"webp"}`)})
 	if err != nil {
 		t.Fatal(err)

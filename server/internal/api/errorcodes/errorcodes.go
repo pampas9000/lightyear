@@ -61,6 +61,7 @@ var APICodes = []API{
 	{response.CodeFileNotFound, []int{fiber.StatusNotFound}, CategoryResource, false, "The file was not found."},
 	{response.CodeWorkflowNotFound, []int{fiber.StatusNotFound}, CategoryResource, false, "The workflow was not found."},
 	{response.CodeAPIKeyNotFound, []int{fiber.StatusNotFound}, CategoryResource, false, "The API key was not found."},
+	{response.CodeProjectNotFound, []int{fiber.StatusNotFound}, CategoryResource, false, "The project was not found."},
 	{response.CodeUserExists, []int{fiber.StatusConflict}, CategoryResource, false, "A user with this email or username already exists."},
 	{response.CodeFileGone, []int{fiber.StatusConflict, fiber.StatusGone}, CategoryResource, false, "The file has expired or was deleted."},
 
@@ -68,6 +69,7 @@ var APICodes = []API{
 	{response.CodeIdempotencyConflict, []int{fiber.StatusConflict}, CategoryConflict, false, "The idempotency key was already used with a different request."},
 	{response.CodeTaskConflict, []int{fiber.StatusConflict}, CategoryConflict, false, "The task's state does not allow this."},
 	{response.CodeFileConflict, []int{fiber.StatusConflict}, CategoryConflict, false, "The file's state does not allow this."},
+	{response.CodeProjectConflict, []int{fiber.StatusConflict}, CategoryConflict, false, "The project cannot be deleted."},
 
 	{response.CodeQuotaExceeded, []int{fiber.StatusForbidden}, CategoryQuota, false, "The quota has been exceeded."},
 	{response.CodeRateLimited, []int{fiber.StatusTooManyRequests}, CategoryQuota, true, "Too many requests. Try again later."},

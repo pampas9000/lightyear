@@ -8,7 +8,7 @@ import (
 
 // tables lists every table the application owns, for Reset.
 var tables = []any{
-	&models.APIKey{}, &models.Attempt{}, &models.Job{}, &models.Task{}, &models.Workflow{},
+	&models.APIKey{}, &models.Attempt{}, &models.Job{}, &models.Task{}, &models.Project{}, &models.Workflow{},
 	&models.DraftFile{}, &models.File{}, &models.UserOauthAccount{}, &models.User{}, &models.UsageRecord{},
 	&models.OutboxMessage{},
 }
@@ -34,12 +34,15 @@ func Migrate(db *gorm.DB) error {
 		}
 		if err := tx.AutoMigrate(
 			&models.User{}, &models.UserOauthAccount{}, &models.File{}, &models.DraftFile{},
-			&models.Workflow{}, &models.Task{}, &models.Job{}, &models.Attempt{}, &models.APIKey{},
+			&models.Workflow{}, &models.Project{}, &models.Task{}, &models.Job{}, &models.Attempt{}, &models.APIKey{},
 			&models.UsageRecord{}, &models.OutboxMessage{},
 		); err != nil {
 			return err
 		}
 		if err := tx.Exec(dispatchIndexes).Error; err != nil {
+			return err
+		}
+		if err := tx.Exec(projectIndexes).Error; err != nil {
 			return err
 		}
 		return tx.Exec(outboxSchema).Error
@@ -97,6 +100,12 @@ const dispatchIndexes = `
 DROP INDEX IF EXISTS idx_jobs_due;
 CREATE INDEX IF NOT EXISTS idx_jobs_pending_owner ON jobs (owner_id, next_run_at, id) WHERE status = 'PENDING';
 CREATE INDEX IF NOT EXISTS idx_jobs_processing_owner ON jobs (owner_id) WHERE status = 'PROCESSING';`
+
+// projectIndexes keep one default project per user and back the task list
+// of one project, newest first.
+const projectIndexes = `
+CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_owner_default ON projects (owner_id) WHERE is_default;
+CREATE INDEX IF NOT EXISTS idx_tasks_owner_project_created ON tasks (owner_id, project_id, created_at);`
 
 // Reset drops every application table, including ones from earlier schema
 // versions, and migrates from scratch. Development only: all data is lost.

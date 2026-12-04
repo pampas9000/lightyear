@@ -24,6 +24,7 @@ import (
 	"transcoder/server/internal/models"
 	"transcoder/server/internal/pkg/dberr"
 	"transcoder/server/internal/services/jobstate"
+	"transcoder/server/internal/services/project"
 	"transcoder/server/internal/services/storage"
 	"transcoder/server/internal/services/usage"
 	taskqueue "transcoder/server/internal/task"
@@ -60,6 +61,9 @@ var (
 	ErrSourceUnavailable = errors.New("source file has expired or was deleted")
 	// ErrInvalidStatus: a task list filter names no task status.
 	ErrInvalidStatus = errors.New("unknown task status")
+	// ErrInvalidSource: the caller set no known task source. A programming
+	// error, not the client's.
+	ErrInvalidSource = errors.New("unknown task source")
 )
 
 const maxItems = compression.MaxItems
@@ -68,7 +72,15 @@ const maxItems = compression.MaxItems
 const MaxIdempotencyKeyLen = 255
 
 type CreateTaskInput struct {
-	OwnerID    uuid.UUID
+	OwnerID uuid.UUID
+	// ProjectID is the project the request names; nil picks the API key's
+	// default project, then the owner's (see project.Resolve).
+	ProjectID *uuid.UUID
+	// Source is the entry point (models.TaskSource*); required.
+	Source string
+	// APIKey is the key a /v1 or MCP request authenticated with; nil for
+	// the web console.
+	APIKey     *models.APIKey
 	WorkflowID *uuid.UUID
 	Items      []TaskItemInput
 	// Options (+ optional Target), Outputs, and WorkflowID are mutually exclusive.
@@ -182,8 +194,10 @@ func NewService(db *gorm.DB, kv *redis.Client) *Service {
 }
 
 // fingerprint identifies a creation request for idempotency: the same files
-// with the same effective outputs (item order is irrelevant).
-func fingerprint(workflowID *uuid.UUID, outputs []compression.OutputSpec, items []TaskItemInput) (string, error) {
+// with the same effective outputs into the same resolved project (item order
+// is irrelevant). Naming the default project and naming none are the same
+// request.
+func fingerprint(projectID uuid.UUID, workflowID *uuid.UUID, outputs []compression.OutputSpec, items []TaskItemInput) (string, error) {
 	ids := make([]string, len(items))
 	for i, item := range items {
 		if item.URL != "" {
@@ -194,10 +208,11 @@ func fingerprint(workflowID *uuid.UUID, outputs []compression.OutputSpec, items 
 	}
 	slices.Sort(ids)
 	raw, err := json.Marshal(struct {
+		ProjectID  uuid.UUID                `json:"project_id"`
 		WorkflowID *uuid.UUID               `json:"workflow_id,omitempty"`
 		Outputs    []compression.OutputSpec `json:"outputs"`
 		Files      []string                 `json:"files"`
-	}{workflowID, outputs, ids})
+	}{projectID, workflowID, outputs, ids})
 	if err != nil {
 		return "", err
 	}
@@ -262,6 +277,9 @@ func (s *Service) Create(ctx context.Context, input CreateTaskInput) (*models.Ta
 	if err := validateItems(input.Items); err != nil {
 		return nil, false, err
 	}
+	if !slices.Contains(models.TaskSources, input.Source) {
+		return nil, false, fmt.Errorf("%w: %q", ErrInvalidSource, input.Source)
+	}
 	key := strings.TrimSpace(input.IdempotencyKey)
 	if len(key) > MaxIdempotencyKeyLen {
 		return nil, false, ErrIdempotencyKey
@@ -274,7 +292,15 @@ func (s *Service) Create(ctx context.Context, input CreateTaskInput) (*models.Ta
 		return nil, false, fmt.Errorf("%w: %d items x %d outputs exceeds limit %d",
 			compression.ErrTooManyJobs, len(input.Items), len(outputs), compression.MaxTotalJobs)
 	}
-	fp, err := fingerprint(input.WorkflowID, outputs, input.Items)
+	var keyID, keyProject *uuid.UUID
+	if input.APIKey != nil {
+		keyID, keyProject = &input.APIKey.ID, input.APIKey.DefaultProjectID
+	}
+	projectID, err := project.Resolve(s.db.WithContext(ctx), input.OwnerID, input.ProjectID, keyProject)
+	if err != nil {
+		return nil, false, err
+	}
+	fp, err := fingerprint(projectID, input.WorkflowID, outputs, input.Items)
 	if err != nil {
 		return nil, false, err
 	}
@@ -299,12 +325,17 @@ func (s *Service) Create(ctx context.Context, input CreateTaskInput) (*models.Ta
 	var taskID uuid.UUID
 	err = jobstate.Run(s.db.WithContext(ctx), func(st *jobstate.Tx) error {
 		tx := st.DB()
+		// The project must outlive this transaction's commit: Delete locks
+		// it FOR UPDATE before counting its tasks.
+		if err := project.Lock(tx, input.OwnerID, projectID); err != nil {
+			return err
+		}
 		files, err := lockSourceFiles(tx, input.OwnerID, input.Items)
 		if err != nil {
 			return err
 		}
-		t := models.Task{OwnerID: input.OwnerID, Status: models.TaskPending,
-			WorkflowID: input.WorkflowID, RequestFingerprint: fp}
+		t := models.Task{OwnerID: input.OwnerID, ProjectID: projectID, Source: input.Source, APIKeyID: keyID,
+			Status: models.TaskPending, WorkflowID: input.WorkflowID, RequestFingerprint: fp}
 		if key != "" {
 			t.IdempotencyKey = &key
 		}
@@ -314,7 +345,7 @@ func (s *Service) Create(ctx context.Context, input CreateTaskInput) (*models.Ta
 		taskID = t.ID
 		now := time.Now()
 		var requested int64
-		for _, item := range input.Items {
+		for itemIdx, item := range input.Items {
 			fileID := files[item.FileID].ID
 			if item.URL != "" {
 				// Each URL item is its own file, fetched again even when
@@ -331,6 +362,7 @@ func (s *Service) Create(ctx context.Context, input CreateTaskInput) (*models.Ta
 					OwnerID:      input.OwnerID,
 					TaskID:       t.ID,
 					WorkflowID:   input.WorkflowID,
+					ItemIndex:    itemIdx,
 					OutputIndex:  outIdx,
 					OutputName:   out.Name,
 					Operation:    models.OpImageConvert,
@@ -465,12 +497,17 @@ func reuse(st *jobstate.Tx, job *models.Job, r *reusable) (*models.File, error) 
 	return r.output, st.Reuse(job, r.output, r.resolved)
 }
 
+// withJobs preloads what a task is presented with: its jobs in item and
+// output order with their files, and the API key it was submitted with.
+func withJobs(db *gorm.DB) *gorm.DB {
+	return db.
+		Preload("Jobs", func(db *gorm.DB) *gorm.DB { return db.Order("item_index, output_index, id") }).
+		Preload("Jobs.SourceFile").Preload("Jobs.OutputFile").Preload("APIKey")
+}
+
 func (s *Service) GetTask(ctx context.Context, ownerID uuid.UUID, id uuid.UUID) (*models.Task, error) {
 	var t models.Task
-	if err := s.db.WithContext(ctx).
-		Preload("Jobs", func(db *gorm.DB) *gorm.DB { return db.Order("id, output_index") }).
-		Preload("Jobs.SourceFile").Preload("Jobs.OutputFile").
-		First(&t, "id = ? AND owner_id = ?", id, ownerID).Error; err != nil {
+	if err := withJobs(s.db.WithContext(ctx)).First(&t, "id = ? AND owner_id = ?", id, ownerID).Error; err != nil {
 		return nil, err
 	}
 	models.PopulateJobsDerived(t.Jobs)
@@ -658,11 +695,13 @@ func (s *Service) CancelTask(ctx context.Context, ownerID uuid.UUID, taskID uuid
 }
 
 // ListTasksParams selects a page of tasks: Limit per page (1-100, else 20),
-// Page from 1, and optionally one Status, matched without regard to case.
+// Page from 1, and optionally one Status, matched without regard to case,
+// and one ProjectID.
 type ListTasksParams struct {
-	Limit  int
-	Page   int
-	Status string
+	Limit     int
+	Page      int
+	Status    string
+	ProjectID *uuid.UUID
 }
 
 // taskStatuses are the values a task list can be filtered by.
@@ -685,15 +724,24 @@ func ParseStatus(raw string) (models.TaskStatus, error) {
 }
 
 // ListTasks returns one page of the owner's tasks and the total count. An
-// unknown Status is ErrInvalidStatus.
+// unknown Status is ErrInvalidStatus; a ProjectID that is not the owner's is
+// project.ErrNotFound.
 func (s *Service) ListTasks(ctx context.Context, ownerID uuid.UUID, params ListTasksParams) ([]models.Task, int64, error) {
 	status, err := ParseStatus(params.Status)
 	if err != nil {
 		return nil, 0, err
 	}
+	if params.ProjectID != nil {
+		if err := project.Exists(s.db.WithContext(ctx), ownerID, *params.ProjectID); err != nil {
+			return nil, 0, err
+		}
+	}
 	var tasks []models.Task
 	var total int64
 	query := s.db.WithContext(ctx).Model(&models.Task{}).Where("owner_id = ?", ownerID)
+	if params.ProjectID != nil {
+		query = query.Where("project_id = ?", *params.ProjectID)
+	}
 	if status != "" {
 		query = query.Where("status = ?", status)
 	}
@@ -707,11 +755,7 @@ func (s *Service) ListTasks(ctx context.Context, ownerID uuid.UUID, params ListT
 	if params.Page > 0 {
 		offset = (params.Page - 1) * limit
 	}
-	if err := query.
-		Preload("Jobs", func(db *gorm.DB) *gorm.DB { return db.Order("id, output_index") }).
-		Preload("Jobs.SourceFile").
-		Preload("Jobs.OutputFile").
-		Order("created_at DESC").Limit(limit).Offset(offset).Find(&tasks).Error; err != nil {
+	if err := withJobs(query).Order("created_at DESC, id DESC").Limit(limit).Offset(offset).Find(&tasks).Error; err != nil {
 		return nil, 0, err
 	}
 	for i := range tasks {

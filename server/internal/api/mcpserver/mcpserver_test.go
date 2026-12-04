@@ -182,8 +182,8 @@ func TestToolSchemas(t *testing.T) {
 	}
 	// The output schema describes /v1 tasks, options included.
 	out := schemaOf(t, tools["get_task"].OutputSchema)
-	task := `{"id":"0198a2f0-0000-7000-8000-000000000000","status":"COMPLETED","jobs":[{"id":"0198a2f0-0000-7000-8000-000000000001",
-		"status":"COMPLETED","progress":100,"output_index":0,"options":{"format":"avif"},"resolved_options":{"format":"avif","quality":60},
+	task := `{"id":"0198a2f0-0000-7000-8000-000000000000","status":"COMPLETED","project_id":"0198a2f0-0000-7000-8000-000000000002","source":"mcp",
+		"jobs":[{"id":"0198a2f0-0000-7000-8000-000000000001","status":"COMPLETED","progress":100,"item_index":0,"output_index":0,"options":{"format":"avif"},"resolved_options":{"format":"avif","quality":60},
 		"attempts":1,"max_attempts":3,"created_at":"2026-11-18T00:00:00Z","updated_at":"2026-11-18T00:00:00Z"}],
 		"created_at":"2026-11-18T00:00:00Z","updated_at":"2026-11-18T00:00:00Z"}`
 	if err := validates(t, out, task); err != nil {
@@ -247,7 +247,8 @@ func setup(t *testing.T, opts ...func(*env)) *env {
 
 func (e *env) key(scopes ...string) string {
 	e.t.Helper()
-	_, plaintext, err := e.keys.Create(e.t.Context(), e.owner, "test", scopes)
+	testutil.DefaultProject(e.t, e.db, e.owner)
+	_, plaintext, err := e.keys.Create(e.t.Context(), e.owner, apikey.CreateInput{Name: "test", Scopes: scopes})
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -336,7 +337,7 @@ func TestAuthentication(t *testing.T) {
 		}
 	}
 
-	key, plaintext, err := e.keys.Create(t.Context(), e.owner, "k", nil)
+	key, plaintext, err := e.keys.Create(t.Context(), e.owner, apikey.CreateInput{Name: "k"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -82,6 +82,15 @@ export const parseApiError = (err: unknown): ApiError => {
         }
     }
 
+    // A project that cannot be deleted says why; the reason picks the text.
+    if (code === 'error.project.conflict') {
+        const reason = String(data?.details?.reason ?? '');
+        const i18n = tryUseNuxtApp()?.$i18n as { t: (key: string) => string } | undefined;
+        if (i18n && ['default', 'has_tasks', 'used_by_api_key'].includes(reason)) {
+            userMessage = i18n.t(`projects.delete_blocked_${reason}`);
+        }
+    }
+
     // Every envelope carries a message. Without one (a proxy's error page,
     // a dropped connection) the code, or else the status, picks the default
     // message of the generated table.

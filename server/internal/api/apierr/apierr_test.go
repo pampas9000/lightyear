@@ -15,6 +15,7 @@ import (
 	"transcoder/server/internal/compression"
 	"transcoder/server/internal/imageoptions"
 	"transcoder/server/internal/services/lifecycle"
+	"transcoder/server/internal/services/project"
 	"transcoder/server/internal/services/task"
 	"transcoder/server/internal/services/upload"
 	"transcoder/server/internal/services/usage"
@@ -69,6 +70,12 @@ var mapped = []struct {
 	{"upload.ErrNotMultipart", upload.ErrNotMultipart, Upload, 409, response.CodeParamInvalid},
 	{"upload.ErrAlreadyUploaded", upload.ErrAlreadyUploaded, Upload, 409, response.CodeParamInvalid},
 	{"upload.ErrObjectMissing", upload.ErrObjectMissing, Upload, 409, response.CodeParamInvalid},
+	{"project.ErrNotFound", project.ErrNotFound, Task, 404, response.CodeProjectNotFound},
+	{"project.ErrNotFound", project.ErrNotFound, Project, 404, response.CodeProjectNotFound},
+	{"project.ErrInvalidName", project.ErrInvalidName, Project, 400, response.CodeParamInvalid},
+	{"project.ErrIsDefault", project.ErrIsDefault, Project, 409, response.CodeProjectConflict},
+	{"project.ErrHasTasks", project.ErrHasTasks, Project, 409, response.CodeProjectConflict},
+	{"project.ErrUsedByKey", project.ErrUsedByKey, Project, 409, response.CodeProjectConflict},
 	{"usage.ErrInvalidMonth", usage.ErrInvalidMonth, Usage, 400, response.CodeParamInvalid},
 	{"usage.ErrQuotaExceeded", &usage.QuotaError{Quota: usage.QuotaStorage, Limit: 1, Requested: 2}, Task, 403, response.CodeQuotaExceeded},
 }
@@ -76,6 +83,7 @@ var mapped = []struct {
 // unmapped are exported errors no shared route returns, with the reason.
 var unmapped = map[string]string{
 	"lifecycle.ErrDraftNotFound": "drafts exist only on /api; the draft handler maps it",
+	"task.ErrInvalidSource":      "the entry point sets the source; a missing one is a server bug (500)",
 }
 
 func TestEveryServiceErrorIsMapped(t *testing.T) {
@@ -117,6 +125,7 @@ func TestMappedCoversExportedErrors(t *testing.T) {
 		"upload":       "../../services/upload",
 		"lifecycle":    "../../services/lifecycle",
 		"usage":        "../../services/usage",
+		"project":      "../../services/project",
 		"imageoptions": "../../imageoptions",
 		"compression":  "../../compression",
 	}

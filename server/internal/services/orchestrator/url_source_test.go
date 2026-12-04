@@ -11,6 +11,7 @@ import (
 	"transcoder/server/internal/services/orchestrator"
 	taskservice "transcoder/server/internal/services/task"
 	taskqueue "transcoder/server/internal/task"
+	"transcoder/server/internal/testutil"
 
 	"github.com/google/uuid"
 )
@@ -20,8 +21,9 @@ const sourceURL = "https://images.example.com/photos/cat.jpg?X-Amz-Signature=abc
 // submitURL creates a task with one URL item and the given outputs.
 func (f *fixture) submitURL(t *testing.T, owner uuid.UUID, outputs string) {
 	t.Helper()
+	testutil.DefaultProject(t, f.db, owner)
 	task, err := f.tasks.CreateTask(t.Context(), taskservice.CreateTaskInput{
-		OwnerID: owner, Items: []taskservice.TaskItemInput{{URL: sourceURL}}, Outputs: json.RawMessage(outputs)})
+		Source: models.TaskSourceWeb, OwnerID: owner, Items: []taskservice.TaskItemInput{{URL: sourceURL}}, Outputs: json.RawMessage(outputs)})
 	if err != nil {
 		t.Fatal(err)
 	}

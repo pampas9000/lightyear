@@ -105,8 +105,16 @@ func RecordFetch(tx *gorm.DB, job *models.Job, attemptID uuid.UUID, size int64) 
 		AttemptID: &attemptID, JobID: job.ID, TaskID: job.TaskID, InputBytes: size})
 }
 
+// create writes rec, unless the same attempt event is already recorded. The
+// project is the task's: a job's task exists while the job does, and both
+// are locked by the transaction metering the job.
 func create(tx *gorm.DB, rec *models.UsageRecord) error {
-	err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(rec).Error
+	var task models.Task
+	err := tx.Select("project_id").First(&task, "id = ?", rec.TaskID).Error
+	if err == nil {
+		rec.ProjectID = task.ProjectID
+		err = tx.Clauses(clause.OnConflict{DoNothing: true}).Create(rec).Error
+	}
 	if err != nil {
 		slog.Error("record usage failed", "kind", rec.Kind, "attempt_id", rec.AttemptID,
 			"job_id", rec.JobID, "owner_id", rec.OwnerID, "error", err)

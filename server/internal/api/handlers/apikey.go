@@ -3,6 +3,7 @@ package handlers
 import (
 	"errors"
 
+	"transcoder/server/internal/api/apierr"
 	"transcoder/server/internal/api/middleware"
 	"transcoder/server/internal/api/response"
 	"transcoder/server/internal/models"
@@ -29,8 +30,9 @@ func (h *APIKeyHandler) Install(router fiber.Router) {
 }
 
 type CreateAPIKeyRequest struct {
-	Name   string   `json:"name"`
-	Scopes []string `json:"scopes"`
+	Name             string     `json:"name"`
+	Scopes           []string   `json:"scopes"`
+	DefaultProjectID *uuid.UUID `json:"default_project_id,omitempty"`
 }
 
 func (h *APIKeyHandler) Create(c fiber.Ctx) error {
@@ -42,7 +44,12 @@ func (h *APIKeyHandler) Create(c fiber.Ctx) error {
 	if err := c.Bind().Body(&req); err != nil {
 		return response.RespondErrorWithDetails(c, fiber.StatusBadRequest, response.CodeBodyInvalid, "Invalid request body.", map[string]any{"reason": err.Error()})
 	}
-	key, plaintext, err := h.service.Create(c.Context(), owner, req.Name, req.Scopes)
+	key, plaintext, err := h.service.Create(c.Context(), owner, apikey.CreateInput{
+		Name: req.Name, Scopes: req.Scopes, DefaultProjectID: req.DefaultProjectID,
+	})
+	if e := apierr.Project(err); e != nil {
+		return e.Respond(c)
+	}
 	switch {
 	case errors.Is(err, apikey.ErrInvalidName):
 		return response.RespondErrorWithDetails(c, fiber.StatusBadRequest, response.CodeParamInvalid, err.Error(), response.ValidationDetail{Field: "name", Reason: "must be 1-64 characters"})

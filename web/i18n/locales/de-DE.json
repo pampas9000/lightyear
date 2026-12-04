@@ -26,7 +26,8 @@
         "select_language": "Sprache auswählen",
         "local_transcode": "Lokale Transkodierung",
         "api_keys": "API-Schlüssel",
-        "usage": "Nutzung"
+        "usage": "Nutzung",
+        "projects": "Projekte"
     },
     "sidebar": {
         "tagline": "Premium Media Hub",
@@ -76,7 +77,17 @@
         "started_time": "Gestartet {time}",
         "completed_time": "Abgeschlossen {time}",
         "files_count": "{count} Dateien",
-        "failed_count": "{count} fehlgeschlagen"
+        "failed_count": "{count} fehlgeschlagen",
+        "records_note": "Dies sind Verarbeitungsprotokolle. Ausgaben werden nach Ablauf der Aufbewahrungsfrist gelöscht.",
+        "project_label": "Projekt",
+        "all_projects": "Alle Projekte",
+        "show_items": "{count} Einträge anzeigen",
+        "hide_items": "{count} Einträge ausblenden",
+        "source_web": "Web",
+        "source_api": "API",
+        "source_api_key": "API · {name}",
+        "source_mcp": "MCP",
+        "source_mcp_key": "MCP · {name}"
     },
     "status": {
         "PENDING": "Ausstehend",
@@ -102,7 +113,8 @@
         "start_processing": "Verarbeitung starten",
         "creating_task": "Aufgabe wird erstellt...",
         "task_created": "Aufgabe erstellt",
-        "unsupported_file_type": "„{name}“ ist kein unterstütztes Bild. Verwenden Sie JPEG, PNG, WebP, GIF, TIFF, HEIC, AVIF oder JPEG XL."
+        "unsupported_file_type": "„{name}“ ist kein unterstütztes Bild. Verwenden Sie JPEG, PNG, WebP, GIF, TIFF, HEIC, AVIF oder JPEG XL.",
+        "project_label": "Projekt"
     },
     "task_detail": {
         "back_to_tasks": "Zurück zu Aufgaben",
@@ -301,7 +313,11 @@
         "revoke_description": "Anfragen mit „{name}“ werden sofort abgelehnt. Dies kann nicht rückgängig gemacht werden.",
         "toast_created": "API-Schlüssel erstellt.",
         "toast_revoked": "API-Schlüssel widerrufen.",
-        "toast_copy_failed": "Kopieren in die Zwischenablage fehlgeschlagen."
+        "toast_copy_failed": "Kopieren in die Zwischenablage fehlgeschlagen.",
+        "project_label": "Standardprojekt",
+        "project_user_default": "Dein Standardprojekt ({name})",
+        "project_hint": "Mit diesem Schlüssel gesendete Aufgaben landen hier, wenn die Anfrage kein project_id angibt.",
+        "project_badge": "Projekt: {name}"
     },
     "usage": {
         "title": "Nutzung",
@@ -326,5 +342,29 @@
         "col_units": "Einheiten",
         "quota_monthly_exceeded": "Das Verarbeitungskontingent für diesen Monat ist aufgebraucht. Neue Aufgaben sind ab nächstem Monat wieder möglich.",
         "quota_storage_exceeded": "Ihr Speicher ist voll. Löschen Sie Dateien oder warten Sie, bis sie ablaufen."
+    },
+    "projects": {
+        "title": "Projekte",
+        "description": "Projekte ordnen deine Aufgaben. API- und MCP-Anfragen können project_id angeben; ohne landet eine Aufgabe im Standardprojekt des API-Schlüssels, sonst in deinem Standardprojekt.",
+        "sign_in_required": "Melde dich an, um deine Projekte zu verwalten.",
+        "create_title": "Projekt erstellen",
+        "name_label": "Name",
+        "name_placeholder": "z. B. Produktfotos",
+        "create_button": "Projekt erstellen",
+        "list_title": "Deine Projekte",
+        "delete_rule": "Nur leere Projekte können gelöscht werden. Das Standardprojekt und Projekte, die ein aktiver API-Schlüssel als Standard nutzt, nicht.",
+        "default_badge": "Standard",
+        "copy_id": "Projekt-ID kopieren",
+        "rename": "Umbenennen",
+        "save": "Speichern",
+        "delete": "Löschen",
+        "delete_title": "Projekt löschen",
+        "delete_description": "„{name}“ löschen? Das kann nicht rückgängig gemacht werden.",
+        "toast_created": "Projekt erstellt",
+        "toast_renamed": "Projekt umbenannt",
+        "toast_deleted": "Projekt gelöscht",
+        "delete_blocked_default": "Das Standardprojekt kann nicht gelöscht werden.",
+        "delete_blocked_has_tasks": "Dieses Projekt enthält noch Aufgaben. Lösche sie zuerst.",
+        "delete_blocked_used_by_api_key": "Ein aktiver API-Schlüssel nutzt dieses Projekt als Standard. Widerrufe den Schlüssel zuerst."
     }
 }

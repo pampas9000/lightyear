@@ -23,7 +23,7 @@ func TestAPIAndV1MapErrorsAlike(t *testing.T) {
 		t.Skip("TEST_REDIS_URL not set: /api needs a session")
 	}
 	cookie := register(t, app)
-	_, key, err := router.keys.Create(t.Context(), uuid.New(), "errors", apikey.AllScopes)
+	_, key, err := router.keys.Create(t.Context(), uuid.New(), apikey.CreateInput{Name: "errors", Scopes: apikey.AllScopes})
 	if err != nil {
 		t.Fatal(err)
 	}

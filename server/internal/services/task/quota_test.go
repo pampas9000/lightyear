@@ -22,12 +22,12 @@ func TestCreateOverMonthlyQuotaCreatesNothing(t *testing.T) {
 	file := uploadedFile(t, db, owner)
 	items := []TaskItemInput{{FileID: file.ID}}
 
-	if _, err := s.CreateTask(t.Context(), CreateTaskInput{OwnerID: owner, Items: items, Outputs: searchWebP}); err != nil {
+	if _, err := s.CreateTask(t.Context(), CreateTaskInput{Source: models.TaskSourceWeb, OwnerID: owner, Items: items, Outputs: searchWebP}); err != nil {
 		t.Fatalf("7 of 8 units must fit: %v", err)
 	}
 	// A second search reserves 7 more; the first is still pending.
 	again := uploadedFile(t, db, owner)
-	_, err := s.CreateTask(t.Context(), CreateTaskInput{OwnerID: owner, Items: []TaskItemInput{{FileID: again.ID}},
+	_, err := s.CreateTask(t.Context(), CreateTaskInput{Source: models.TaskSourceWeb, OwnerID: owner, Items: []TaskItemInput{{FileID: again.ID}},
 		Outputs: searchWebP, IdempotencyKey: "k"})
 	var qe *usage.QuotaError
 	if !errors.As(err, &qe) || qe.Quota != usage.QuotaMonthlyUnits || qe.Reserved != 7 || qe.Requested != 7 {
@@ -40,7 +40,7 @@ func TestCreateOverMonthlyQuotaCreatesNothing(t *testing.T) {
 		t.Fatalf("a refused request must create nothing, have %d tasks and %d jobs", tasks, jobs)
 	}
 	// The refused source can still be used: an ordinary convert (1 unit) fits.
-	if _, err := s.CreateTask(t.Context(), CreateTaskInput{OwnerID: owner, Items: []TaskItemInput{{FileID: again.ID}},
+	if _, err := s.CreateTask(t.Context(), CreateTaskInput{Source: models.TaskSourceWeb, OwnerID: owner, Items: []TaskItemInput{{FileID: again.ID}},
 		Options: avif(70)}); err != nil {
 		t.Fatalf("1 more unit must fit: %v", err)
 	}
@@ -51,7 +51,7 @@ func TestReusedOutputIsRecordedAndReservesNothing(t *testing.T) {
 	owner := uuid.New()
 	s := NewService(db, nil)
 	file := uploadedFile(t, db, owner)
-	first, err := s.CreateTask(t.Context(), CreateTaskInput{OwnerID: owner, Items: []TaskItemInput{{FileID: file.ID}}, Options: avif(70)})
+	first, err := s.CreateTask(t.Context(), CreateTaskInput{Source: models.TaskSourceWeb, OwnerID: owner, Items: []TaskItemInput{{FileID: file.ID}}, Options: avif(70)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestReusedOutputIsRecordedAndReservesNothing(t *testing.T) {
 	s.WithQuotas(usage.NewQuotas(db, usage.Limits{MonthlyUnits: 1}))
 	db.Create(&models.UsageRecord{OwnerID: owner, Kind: models.UsageProcess, AttemptID: new(uuid.New()),
 		JobID: first.Jobs[0].ID, TaskID: first.ID, Units: 1})
-	again, err := s.CreateTask(t.Context(), CreateTaskInput{OwnerID: owner, Items: []TaskItemInput{{FileID: file.ID}}, Options: avif(70)})
+	again, err := s.CreateTask(t.Context(), CreateTaskInput{Source: models.TaskSourceWeb, OwnerID: owner, Items: []TaskItemInput{{FileID: file.ID}}, Options: avif(70)})
 	if err != nil {
 		t.Fatalf("a reused task must not be refused: %v", err)
 	}
@@ -76,7 +76,7 @@ func TestReusedOutputIsRecordedAndReservesNothing(t *testing.T) {
 	if rec.Units != 0 || rec.OutputBytes != 2048 || rec.OutputPixels != 200 || rec.TaskID != again.ID {
 		t.Fatalf("unexpected reuse record: %+v", rec)
 	}
-	if _, err := s.CreateTask(t.Context(), CreateTaskInput{OwnerID: owner, Items: []TaskItemInput{{FileID: file.ID}}, Options: avif(50)}); !errors.Is(err, usage.ErrQuotaExceeded) {
+	if _, err := s.CreateTask(t.Context(), CreateTaskInput{Source: models.TaskSourceWeb, OwnerID: owner, Items: []TaskItemInput{{FileID: file.ID}}, Options: avif(50)}); !errors.Is(err, usage.ErrQuotaExceeded) {
 		t.Fatalf("new work must be refused, got %v", err)
 	}
 }
@@ -86,7 +86,7 @@ func TestRetryIsCheckedAgainstTheQuota(t *testing.T) {
 	owner := uuid.New()
 	s := NewService(db, nil)
 	file := uploadedFile(t, db, owner)
-	created, err := s.CreateTask(t.Context(), CreateTaskInput{OwnerID: owner, Items: []TaskItemInput{{FileID: file.ID}}, Outputs: searchWebP})
+	created, err := s.CreateTask(t.Context(), CreateTaskInput{Source: models.TaskSourceWeb, OwnerID: owner, Items: []TaskItemInput{{FileID: file.ID}}, Outputs: searchWebP})
 	if err != nil {
 		t.Fatal(err)
 	}

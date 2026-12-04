@@ -202,6 +202,8 @@ func submitTaskInputSchema() (*jsonschema.Schema, error) {
 			"target": {Ref: "#/$defs/Target", Description: "Compression target for options. Not allowed with outputs; put a target on each output instead."},
 			"outputs": {Type: "array", Items: output, MinItems: ptr(1), MaxItems: ptr(compression.MaxOutputs),
 				Description: "Several outputs for every source, each with its own options and optional target."},
+			"project_id": {Type: "string", Format: "uuid",
+				Description: "Optional. The project to file the task under, as shown in the console's settings. Defaults to the API key's default project, then to your default project."},
 			"idempotency_key": {Type: "string", MinLength: ptr(1), MaxLength: ptr(255),
 				Description: "Optional. Submitting again with the same key and the same request returns the task created the first time instead of a new one; a different request with the same key is an error. Use it when retrying a submit_task call whose result you did not receive."},
 		},

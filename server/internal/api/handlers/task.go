@@ -7,6 +7,7 @@ import (
 	"transcoder/server/internal/api/apierr"
 	"transcoder/server/internal/api/middleware"
 	"transcoder/server/internal/api/response"
+	"transcoder/server/internal/models"
 	"transcoder/server/internal/services/lifecycle"
 	"transcoder/server/internal/services/task"
 
@@ -61,10 +62,15 @@ func (h *TaskHandler) ListTasks(c fiber.Ctx) error {
 	if !ok {
 		return err
 	}
+	projectID, ok, err := response.ParseUUIDQuery(c, "project_id")
+	if !ok {
+		return err
+	}
 	results, total, err := h.service.ListTasks(c.Context(), ownerID, task.ListTasksParams{
-		Page:   p.Page,
-		Limit:  p.Limit,
-		Status: c.Query("status"),
+		Page:      p.Page,
+		Limit:     p.Limit,
+		Status:    c.Query("status"),
+		ProjectID: projectID,
 	})
 	if err != nil {
 		return apierr.RespondTask(c, err, "list tasks")
@@ -87,6 +93,7 @@ func (h *TaskHandler) GetStats(c fiber.Ctx) error {
 }
 
 type CreateTaskRequest struct {
+	ProjectID      *uuid.UUID           `json:"project_id,omitempty"`
 	WorkflowID     *uuid.UUID           `json:"workflow_id,omitempty"`
 	Items          []task.TaskItemInput `json:"items"`
 	Options        json.RawMessage      `json:"options,omitempty"`
@@ -107,6 +114,8 @@ func (h *TaskHandler) CreateTask(c fiber.Ctx) error {
 
 	created, err := h.service.CreateTask(c.Context(), task.CreateTaskInput{
 		OwnerID:        ownerID,
+		ProjectID:      req.ProjectID,
+		Source:         models.TaskSourceWeb,
 		WorkflowID:     req.WorkflowID,
 		Items:          req.Items,
 		Options:        req.Options,

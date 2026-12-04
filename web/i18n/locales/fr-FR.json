@@ -26,7 +26,8 @@
         "select_language": "Choisir la langue",
         "local_transcode": "Transcodage local",
         "api_keys": "Clés API",
-        "usage": "Utilisation"
+        "usage": "Utilisation",
+        "projects": "Projets"
     },
     "sidebar": {
         "tagline": "Hub Média Premium",
@@ -76,7 +77,17 @@
         "started_time": "Démarré {time}",
         "completed_time": "Terminé {time}",
         "files_count": "{count} fichiers",
-        "failed_count": "{count} échoué(s)"
+        "failed_count": "{count} échoué(s)",
+        "records_note": "Ceci est l’historique des traitements. Les fichiers produits sont supprimés à la fin de leur durée de conservation.",
+        "project_label": "Projet",
+        "all_projects": "Tous les projets",
+        "show_items": "Afficher {count} éléments",
+        "hide_items": "Masquer {count} éléments",
+        "source_web": "Web",
+        "source_api": "API",
+        "source_api_key": "API · {name}",
+        "source_mcp": "MCP",
+        "source_mcp_key": "MCP · {name}"
     },
     "status": {
         "PENDING": "En attente",
@@ -102,7 +113,8 @@
         "start_processing": "Démarrer le traitement",
         "creating_task": "Création de la tâche...",
         "task_created": "Tâche créée",
-        "unsupported_file_type": "« {name} » n’est pas une image prise en charge. Utilisez JPEG, PNG, WebP, GIF, TIFF, HEIC, AVIF ou JPEG XL."
+        "unsupported_file_type": "« {name} » n’est pas une image prise en charge. Utilisez JPEG, PNG, WebP, GIF, TIFF, HEIC, AVIF ou JPEG XL.",
+        "project_label": "Projet"
     },
     "task_detail": {
         "back_to_tasks": "Retour aux tâches",
@@ -301,7 +313,11 @@
         "revoke_description": "Les requêtes utilisant « {name} » seront refusées immédiatement. Cette action est irréversible.",
         "toast_created": "Clé API créée.",
         "toast_revoked": "Clé API révoquée.",
-        "toast_copy_failed": "Impossible de copier dans le presse-papiers."
+        "toast_copy_failed": "Impossible de copier dans le presse-papiers.",
+        "project_label": "Projet par défaut",
+        "project_user_default": "Votre projet par défaut ({name})",
+        "project_hint": "Les tâches envoyées avec cette clé arrivent ici si la requête ne précise pas project_id.",
+        "project_badge": "Projet : {name}"
     },
     "usage": {
         "title": "Utilisation",
@@ -326,5 +342,29 @@
         "col_units": "Unités",
         "quota_monthly_exceeded": "Le quota de traitement de ce mois est épuisé. Vous pourrez créer de nouvelles tâches le mois prochain.",
         "quota_storage_exceeded": "Votre stockage est plein. Supprimez des fichiers ou attendez qu’ils expirent."
+    },
+    "projects": {
+        "title": "Projets",
+        "description": "Les projets organisent vos tâches. Les requêtes API et MCP peuvent préciser project_id ; sinon la tâche va dans le projet par défaut de la clé API, puis dans votre projet par défaut.",
+        "sign_in_required": "Connectez-vous pour gérer vos projets.",
+        "create_title": "Créer un projet",
+        "name_label": "Nom",
+        "name_placeholder": "ex. Photos produits",
+        "create_button": "Créer le projet",
+        "list_title": "Vos projets",
+        "delete_rule": "Seuls les projets vides peuvent être supprimés. Le projet par défaut et un projet utilisé par défaut par une clé API active ne le peuvent pas.",
+        "default_badge": "Par défaut",
+        "copy_id": "Copier l’ID du projet",
+        "rename": "Renommer",
+        "save": "Enregistrer",
+        "delete": "Supprimer",
+        "delete_title": "Supprimer le projet",
+        "delete_description": "Supprimer « {name} » ? Cette action est irréversible.",
+        "toast_created": "Projet créé",
+        "toast_renamed": "Projet renommé",
+        "toast_deleted": "Projet supprimé",
+        "delete_blocked_default": "Le projet par défaut ne peut pas être supprimé.",
+        "delete_blocked_has_tasks": "Ce projet contient encore des tâches. Supprimez-les d’abord.",
+        "delete_blocked_used_by_api_key": "Une clé API active utilise ce projet par défaut. Révoquez d’abord la clé."
     }
 }

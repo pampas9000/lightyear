@@ -8,6 +8,7 @@ import (
 	"transcoder/server/internal/config"
 	"transcoder/server/internal/models"
 	"transcoder/server/internal/pkg/dberr"
+	"transcoder/server/internal/services/project"
 
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
@@ -74,13 +75,21 @@ func (s *Service) Register(ctx context.Context, input RegisterInput) (*models.Us
 		PasswordHash: string(hashedPassword),
 	}
 
-	if err := s.db.WithContext(ctx).Create(u).Error; err != nil {
-		if dberr.IsUniqueViolation(err) {
-			return nil, ErrUserAlreadyExists
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(u).Error; err != nil {
+			if dberr.IsUniqueViolation(err) {
+				return ErrUserAlreadyExists
+			}
+			return fmt.Errorf("failed to create user: %w", err)
 		}
-		return nil, fmt.Errorf("failed to create user: %w", err)
+		if _, err := project.CreateDefault(tx, u.ID); err != nil {
+			return fmt.Errorf("failed to create default project: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
-
 	return u, nil
 }
 
@@ -188,6 +197,9 @@ func (s *Service) OAuthLogin(ctx context.Context, providerName string, code stri
 				return ErrOAuthEmailTaken
 			}
 			return fmt.Errorf("failed to create user: %w", err)
+		}
+		if _, err := project.CreateDefault(tx, user.ID); err != nil {
+			return fmt.Errorf("failed to create default project: %w", err)
 		}
 
 		account = models.UserOauthAccount{

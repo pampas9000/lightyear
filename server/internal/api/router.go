@@ -12,6 +12,7 @@ import (
 	"transcoder/server/internal/config"
 	"transcoder/server/internal/services/apikey"
 	"transcoder/server/internal/services/lifecycle"
+	"transcoder/server/internal/services/project"
 	"transcoder/server/internal/services/ratelimit"
 	"transcoder/server/internal/services/storage"
 	"transcoder/server/internal/services/task"
@@ -37,6 +38,7 @@ type Router struct {
 	file     *handlers.FileHandler
 	auth     *handlers.AuthHandler
 	apiKeys  *handlers.APIKeyHandler
+	projects *handlers.ProjectHandler
 	usage    *handlers.UsageHandler
 	session  *session.Store
 	keys     *apikey.Service
@@ -66,6 +68,7 @@ func NewRouter(db *gorm.DB, kv *redis.Client, cfg config.Config, s3Storage *stor
 	files := lifecycle.NewService(db, s3Storage, cfg.S3.Bucket, RetentionPolicy(cfg))
 	uploads := upload.NewService(db, s3Storage, cfg.S3.Bucket, files).WithQuotas(quotas).WithMaxSize(cfg.MaxUploadBytes)
 	keys := apikey.NewService(db)
+	projects := project.NewService(db)
 	sign := func(ctx context.Context, path, filename string, ttl time.Duration) (string, error) {
 		return s3Storage.GetPresignedURL(ctx, cfg.S3.Bucket, path, filename, false, ttl)
 	}
@@ -92,10 +95,11 @@ func NewRouter(db *gorm.DB, kv *redis.Client, cfg config.Config, s3Storage *stor
 		file:     handlers.NewFileHandler(db, s3Storage, cfg.S3.Bucket, files),
 		auth:     handlers.NewAuthHandler(db, store, cfg),
 		apiKeys:  handlers.NewAPIKeyHandler(keys),
+		projects: handlers.NewProjectHandler(projects),
 		usage:    handlers.NewUsageHandler(quotas),
 		session:  store,
 		keys:     keys,
-		v1:       v1.New(tasks, uploads, files, sign).WithUsage(quotas, limiter),
+		v1:       v1.New(tasks, uploads, files, sign).WithUsage(quotas, limiter).WithProjects(projects),
 		mcp:      mcp,
 	}
 }
@@ -128,6 +132,7 @@ func (r *Router) Install(app fiber.Router) {
 	r.draft.Install(protected)
 	r.file.Install(protected)
 	r.apiKeys.Install(protected)
+	r.projects.Install(protected)
 	r.usage.Install(protected)
 
 	// Public API: its own routes and representations, API key auth only.

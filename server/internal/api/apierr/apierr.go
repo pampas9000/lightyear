@@ -10,6 +10,7 @@ import (
 	"transcoder/server/internal/compression"
 	"transcoder/server/internal/imageoptions"
 	"transcoder/server/internal/services/lifecycle"
+	"transcoder/server/internal/services/project"
 	"transcoder/server/internal/services/task"
 	"transcoder/server/internal/services/upload"
 	"transcoder/server/internal/services/usage"
@@ -74,6 +75,8 @@ func Task(err error) *Error {
 		return invalid(err.Error(), "items", "file not found or not uploaded")
 	case errors.Is(err, task.ErrWorkflowNotFound):
 		return invalid(err.Error(), "workflow_id", "not found")
+	case errors.Is(err, project.ErrNotFound):
+		return projectNotFound()
 	case errors.Is(err, task.ErrIdempotencyKey):
 		return invalid(err.Error(), HeaderIdempotencyKey, "too long")
 	case errors.Is(err, task.ErrInvalidStatus):
@@ -101,6 +104,27 @@ func Task(err error) *Error {
 		return newError(fiber.StatusConflict, response.CodeFileGone, err.Error(), nil)
 	case errors.Is(err, task.ErrTaskNotFound), errors.Is(err, lifecycle.ErrTaskNotFound), errors.Is(err, gorm.ErrRecordNotFound):
 		return newError(fiber.StatusNotFound, response.CodeTaskNotFound, "Task not found.", nil)
+	}
+	return nil
+}
+
+func projectNotFound() *Error {
+	return newError(fiber.StatusNotFound, response.CodeProjectNotFound, "Project not found.",
+		response.ValidationDetail{Field: "project_id", Reason: "not found"})
+}
+
+// Project classifies an error from the project service, and a project an
+// API key names; nil means internal. A project that is someone else's is
+// not found, like one that does not exist.
+func Project(err error) *Error {
+	switch {
+	case errors.Is(err, project.ErrInvalidName):
+		return invalid(err.Error(), "name", "must be 1-64 characters")
+	case errors.Is(err, project.ErrNotFound):
+		return projectNotFound()
+	case errors.Is(err, project.ErrIsDefault), errors.Is(err, project.ErrHasTasks), errors.Is(err, project.ErrUsedByKey):
+		return newError(fiber.StatusConflict, response.CodeProjectConflict, err.Error(),
+			map[string]string{"reason": project.Reason(err)})
 	}
 	return nil
 }
@@ -153,6 +177,11 @@ func Usage(err error) *Error {
 // not the client's. action completes "Failed to ...".
 func RespondTask(c fiber.Ctx, err error, action string) error {
 	return respond(c, Task(err), err, action)
+}
+
+// RespondProject is RespondTask for project service errors.
+func RespondProject(c fiber.Ctx, err error, action string) error {
+	return respond(c, Project(err), err, action)
 }
 
 // RespondUpload is RespondTask for upload service errors.
