@@ -39,15 +39,16 @@ OAuth 只按 `(provider, provider_account_id)` 找已绑定的用户，从不按
 | 方法 | 路径 | 说明 |
 | :--- | :--- | :--- |
 | `GET` | `/api/api-keys` | 当前用户的 key（含已吊销），新的在前，按[列表与分页](#列表与分页)分页；`data` 另带可选的 `scopes`：`{items, page, limit, total, scopes}` |
-| `POST` | `/api/api-keys` | `{name, scopes?}` → `201 {api_key, key}`。`key` 是明文，**只在这一次返回** |
+| `POST` | `/api/api-keys` | `{name, scopes?, default_project_id?}` → `201 {api_key, key}`。`key` 是明文，**只在这一次返回** |
 | `DELETE` | `/api/api-keys/:id` | 吊销（软删除，写 `revoked_at`），立即生效；重复吊销无副作用 |
 
 ```json
 { "id": "0198…", "name": "ci", "prefix": "ly_Xk3f9aQ2", "scopes": ["tasks:read", "tasks:write"],
-  "last_used_at": null, "revoked_at": null, "created_at": "…", "updated_at": "…" }
+  "default_project_id": null, "last_used_at": null, "revoked_at": null, "created_at": "…", "updated_at": "…" }
 ```
 
 - `name`：去掉首尾空白后 1–64 字符；`scopes` 省略或为空数组时授予全部 scope，否则只能取 `tasks:read`、`tasks:write`。
+- `default_project_id`：可选，用这个 key 提交、且请求没有给 `project_id` 的任务进入该项目（见[项目](#项目)）；省略或为 `null` 时进入用户的默认项目。必须是自己的项目，否则 `404 error.project.not_found`。创建后不能修改。
 - 每个用户最多 20 个未吊销的 key，超出返回 `409 error.api_key.limit_reached`。
 - 明文形如 `ly_` + 43 个 base64url 字符（32 字节随机数）；库里只存其 SHA-256（`key_hash`，不出现在任何响应里）和前 11 个字符 `prefix`（用于辨认）。
 
@@ -71,14 +72,14 @@ OAuth 只按 `(provider, provider_account_id)` 找已绑定的用户，从不按
 
 ### 列表与分页
 
-所有列表接口（`GET /api/tasks`、`/api/workflows`、`/api/drafts/list`、`/api/api-keys`、`GET /v1/tasks`）用同一种页码分页，`data` 为：
+所有列表接口（`GET /api/tasks`、`/api/workflows`、`/api/drafts/list`、`/api/api-keys`、`/api/projects`、`GET /v1/tasks`、`GET /v1/projects`）用同一种页码分页，`data` 为：
 
 ```json
 { "items": [ … ], "page": 1, "limit": 20, "total": 57 }
 ```
 
 - 参数 `page`（从 1 开始，默认 1）与 `limit`（1–100，默认 20）；越界或不是整数返回 `400 error.param.invalid`，`details.field` 指出参数。
-- `items` 按创建时间倒序，没有数据时是空数组；`total` 是所有页的总数，与当前页无关。
+- `items` 按创建时间倒序（项目列表例外：默认项目在前，其余按创建时间正序），没有数据时是空数组；`total` 是所有页的总数，与当前页无关。
 - 只属于某个资源的完整集合（如一次分片上传的 `parts`）不是列表接口，随资源一次返回、不分页。
 
 响应里的时间都是 RFC 3339 的 UTC 时间（以 `Z` 结尾）。响应码定义在 `server/internal/api/response/codes.go`；每个错误码的 HTTP 状态、类别与是否可重试列在 `server/internal/api/errorcodes`，测试保证它与实际发出的状态和码一致，Web 端的 `web/app/lib/types/error-codes.ts` 由它生成（`task gen:types`，过时时 `task check` 失败）。service 错误到状态码、码与 `details` 的映射只有一份（`server/internal/api/apierr`），`/api`、`/v1` 与 `/mcp` 共用，所以同一个错误在三处得到相同的状态码与码：
@@ -89,17 +90,37 @@ OAuth 只按 `(provider, provider_account_id)` 找已绑定的用户，从不按
 | 请求与校验 | `error.request.invalid`、`error.body.invalid`、`error.body.too_large`、`error.param.invalid`、`error.param.required` |
 | 路由 | `error.route.not_found`、`error.route.method_not_allowed` |
 | 认证 | `error.auth.unauthorized`、`error.auth.forbidden`、`error.auth.invalid_credentials`、`error.auth.origin_rejected`（仅 `/api`）、`error.auth.insufficient_scope`（仅 `/v1`） |
-| 资源 | `error.job.not_found`、`error.task.not_found`、`error.file.not_found`、`error.workflow.not_found`、`error.api_key.not_found`、`error.user.already_exists`、`error.file.gone`（文件已过期或已删除） |
-| 冲突 | `error.api_key.limit_reached`、`error.idempotency.conflict`、`error.task.conflict`、`error.file.conflict` |
+| 资源 | `error.job.not_found`、`error.task.not_found`、`error.file.not_found`、`error.workflow.not_found`、`error.api_key.not_found`、`error.project.not_found`、`error.user.already_exists`、`error.file.gone`（文件已过期或已删除） |
+| 冲突 | `error.api_key.limit_reached`、`error.idempotency.conflict`、`error.task.conflict`、`error.file.conflict`、`error.project.conflict`（`details.reason` 见[项目](#项目)） |
 | 限额 | `error.quota.exceeded`（见[用量与配额](#用量与配额)）、`error.rate_limit.exceeded`（仅 `/v1`，见[限流](#限流)） |
 | 基础设施 | `error.internal` |
+
+## 项目
+
+项目是用户自己整理任务的长期分组，没有开始和结束。每个任务属于且只属于一个项目，创建后不能改；每个用户有一个默认项目，注册或第一次 OAuth 登录时创建。配额、秒传与产物复用都只按用户，与项目无关。
+
+| 方法 | 路径 | 说明 |
+| :--- | :--- | :--- |
+| `GET` | `/api/projects` | [列表](#列表与分页)，默认项目在前 |
+| `POST` | `/api/projects` | `{name}` → `201` + 项目 |
+| `PATCH` | `/api/projects/:id` | `{name}` → `200` + 项目；默认项目也可以改名 |
+| `DELETE` | `/api/projects/:id` | `200` + 被删除的项目 |
+
+```json
+{ "id": "0198…", "name": "Shop", "is_default": false, "created_at": "…", "updated_at": "…" }
+```
+
+- `name`：去掉首尾空白后 1–64 字符，可以重名。
+- 创建任务时项目按这个顺序决定：请求里的 `project_id` → 提交所用 API Key 的 `default_project_id` → 用户的默认项目。`project_id` 不是自己的项目时返回 `404 error.project.not_found`（`details.field` 为 `project_id`）。
+- 删除只对空项目有效，否则 `409 error.project.conflict`，`details.reason` 为：`default`（默认项目）、`has_tasks`（还有任务，先删除任务）、`used_by_api_key`（有未吊销的 API Key 把它设为默认，先吊销 key）。已吊销 key 上指向它的 `default_project_id` 随删除清空。
+- 删除时锁住项目行再检查，与同时进行的任务创建、key 创建互斥，所以不会删掉刚收到任务的项目。
 
 ## 任务
 
 | 方法 | 路径 | 说明 |
 | :--- | :--- | :--- |
 | `POST` | `/api/tasks` | 创建任务，返回 `201` 与任务 |
-| `GET` | `/api/tasks` | [列表](#列表与分页)：`?page=1&limit=20&status=FAILED`；`status` 为任务状态（大小写不敏感），未知状态返回 `400 error.param.invalid` |
+| `GET` | `/api/tasks` | [列表](#列表与分页)：`?page=1&limit=20&status=FAILED&project_id=…`；`status` 为任务状态（大小写不敏感），未知状态返回 `400 error.param.invalid`；`project_id` 只列这个项目的任务，不是自己的项目时返回 `404 error.project.not_found` |
 | `GET` | `/api/tasks/stats` | 各状态任务数、存储用量与上限（与[用量与配额](#用量与配额)的存储配额同口径；`storage_limit` 不限时为 `null`）、活跃 worker 数、近 7 天趋势 |
 | `GET` | `/api/tasks/:id` | 详情，含 jobs 及其 `source_file`、`output_file` |
 | `POST` | `/api/tasks/:id/retry` | 重试 |
@@ -112,6 +133,7 @@ OAuth 只按 `(provider, provider_account_id)` 找已绑定的用户，从不按
 
 ```json
 {
+  "project_id": "0198…",
   "items": [{ "file_id": "0198…" }, { "url": "https://images.example.com/cat.jpg" }],
   "outputs": [
     { "name": "preview", "options": { "format": "avif", "resize": { "width": 800 } }, "target": { "max_bytes": 102400 } },
@@ -127,7 +149,9 @@ OAuth 只按 `(provider, provider_account_id)` 找已绑定的用户，从不按
 - `format: "png"` 不支持 `target`。对非 PNG 格式：当 `target` 非空且省略 `quality`/`distance` 且 `lossless: false` 时，worker 在该格式内部二分搜索参数并输出 `resolved_options`（产物复用键前缀 `compression-target/v1`）；若显式指定了 `quality`/`distance` 或 `lossless: true`，则仅做确定性单次编码并检查 `target_met`（产物复用键沿用 `image-options/v2`）。
 - 产物文件名：单输出为 `<stem>.<ext>`，多输出为 `<stem>.<name|index+1>.<ext>`（`jpeg` 使用 `jpg`）。
 - 已有相同产物（同一用户、同一源文件、同一规范化参数，搜索任务还含 `target`）的 job 直接完成，并按新 job 的 `target` 重算 `target_met` 与 `achieved`。只复用状态为 `UPLOADED` 且剩余保留期不少于其总保留期一半的产物（见[存储保留期](#存储保留期)），否则重新生成。
-- `idempotency_key`：同一用户同一 key 的重复请求返回第一次创建的任务；请求内容（`workflow_id`、规范化输出集合、文件与 URL 集合）不同则 `409`。
+- `project_id`：可选，任务进入的项目，规则见[项目](#项目)。
+- `idempotency_key`：同一用户同一 key 的重复请求返回第一次创建的任务；请求内容（解析后的项目、`workflow_id`、规范化输出集合、文件与 URL 集合）不同则 `409`。
+- 任务另带 `project_id`、`source`（提交入口：`web` 为 Web 控制台，`api` 为 `/v1`，`mcp` 为 `/mcp`）与 `api_key_id`（`/v1` 与 `/mcp` 提交所用的 key，`web` 为 `null`）；`GET /api/tasks` 与 `GET /api/tasks/:id` 还带 `api_key: {id, name, prefix, …}`，Web 用它显示来源。
 
 #### URL 源
 
@@ -173,7 +197,7 @@ OAuth 只按 `(provider, provider_account_id)` 找已绑定的用户，从不按
 ```json
 {
   "id": "…", "task_id": "…", "operation": "image.convert",
-  "output_index": 0, "output_name": "preview",
+  "item_index": 0, "output_index": 0, "output_name": "preview",
   "options": { "format": "avif", "lossless": false, "resize": { "width": 800, "fit": "inside", "enlarge": false }, "color": "keep", "dynamic_range": "keep", "metadata": "strip" },
   "target": { "max_bytes": 102400 },
   "resolved_options": { "format": "avif", "quality": 72, "lossless": false, "resize": { "width": 800, "fit": "inside", "enlarge": false }, "color": "keep", "dynamic_range": "keep", "metadata": "strip", "chroma": "420" },
@@ -187,6 +211,7 @@ OAuth 只按 `(provider, provider_account_id)` 找已绑定的用户，从不按
 }
 ```
 
+- `item_index` 是源在请求 `items` 里的位置（从 0 开始），同一文件列了两次也能区分；任务的 jobs 按 `item_index`、`output_index` 排序。
 - 无搜索的普通任务上，`options` 为规范化后的完整形式；有目标搜索时 `options` 省略被搜索的 `quality`/`distance`，任务完成后 `resolved_options` 总是给出实际采用的参数（未搜索时回退为 `options`）。
 - `compression` 仅在 job 已完成且同时关联到 `source_file` 与 `output_file`（二者在 `GET /api/tasks`、`GET /api/tasks/:id`、`GET /api/jobs/:id` 上均已预加载）且双方字节数均大于 0 时返回；`larger_than_source = output_bytes > source_bytes` 无条件计算。
 - `error_code` 取值见[队列契约 §错误码](/contracts/queue#错误码)，另有 `execution_timeout` 与 `cancelled`。
@@ -358,7 +383,7 @@ Key 在 Web 控制台的「API Keys」页面创建（[§API Key 管理](#api-key
 
 | scope | 允许 |
 | :--- | :--- |
-| `tasks:read` | `GET /v1/tasks`、`GET /v1/tasks/:id`、`GET /v1/usage` |
+| `tasks:read` | `GET /v1/tasks`、`GET /v1/tasks/:id`、`GET /v1/projects`、`GET /v1/usage` |
 | `tasks:write` | 上传（`/v1/uploads/**`）、`POST /v1/tasks`、取消、重试、删除（`DELETE /v1/tasks/:id`、`DELETE /v1/files/:id`） |
 
 两个 scope 互不包含；写操作的响应里也会带回任务本身。
@@ -390,6 +415,7 @@ Key 在 Web 控制台的「API Keys」页面创建（[§API Key 管理](#api-key
 | `POST` | `/v1/tasks/:id/retry` | write | `202` + `Task`，`Location`、`Retry-After` |
 | `DELETE` | `/v1/tasks/:id` | write | `200 {id, deleted_outputs, retained_outputs}` |
 | `DELETE` | `/v1/files/:id` | write | `200` + `File` |
+| `GET` | `/v1/projects` | read | `200 {items, page, limit, total}`，`items` 为 `{id, name, is_default, created_at}`，默认项目在前 |
 | `GET` | `/v1/usage` | read | `200` + 用量（见[用量与配额](#用量与配额)） |
 
 `:id` 不是 UUID 时返回 `400 error.param.invalid`；不属于当前 key 所有者的任务、上传与文件一律按不存在处理（`404`）。
@@ -435,7 +461,7 @@ Content-Type: application/json
 { "items": [{ "file_id": "0198…" }], "options": { "format": "avif" }, "target": { "max_bytes": 102400 } }
 ```
 
-请求体与 [`POST /api/tasks`](#创建) 相同（`items` 的每项为 `file_id` 或 [`url`](#url-源)；`options`(+`target`)、`outputs`、`workflow_id` 三选一；限额与校验规则一致），只是**没有** `idempotency_key` 字段。
+请求体与 [`POST /api/tasks`](#创建) 相同（可选的 `project_id`；`items` 的每项为 `file_id` 或 [`url`](#url-源)；`options`(+`target`)、`outputs`、`workflow_id` 三选一；限额与校验规则一致），只是**没有** `idempotency_key` 字段。不带 `project_id` 时任务进入这个 API Key 的默认项目，key 没有设置时进入用户的默认项目（见[项目](#项目)）。任务的 `source` 为 `api`，并记下所用的 key。
 
 ```json
 { "items": [{ "url": "https://images.example.com/cat.jpg" }], "options": { "format": "webp" } }
@@ -453,7 +479,7 @@ Retry-After: 2
 
 - 请求头 `Idempotency-Key`（去掉首尾空白后最多 255 字节，否则 `400 error.param.invalid`）。不带则每次请求都创建新任务。
 - 作用域是 key 的所有者（用户），而不是单个 API Key；与 Web 控制台请求体里的 `idempotency_key` 是同一个命名空间、同一套逻辑。
-- 同一 key、相同内容的重复请求返回第一次创建的任务：`202`、相同的 `Location`，并带 `Idempotent-Replayed: true`。“相同内容”指 `workflow_id`、规范化后的输出集合与文件集合相同（`items` 顺序、`options` 的写法差异不影响）。
+- 同一 key、相同内容的重复请求返回第一次创建的任务：`202`、相同的 `Location`，并带 `Idempotent-Replayed: true`。“相同内容”指解析后的项目、`workflow_id`、规范化后的输出集合与文件集合相同（`items` 顺序、`options` 的写法差异不影响）。
 - 同一 key、内容不同：`409 error.idempotency.conflict`。
 - key 永久有效（不过期），随任务一起存在。
 
@@ -466,17 +492,18 @@ Retry-After: 2
 
 ETag 由任务的完整状态（各 job 的状态、进度、参数、结果、文件）计算，任一变化都会换新值。下载链接每次请求都会重新签名，所以不参与计算；但任务含可下载产物时，ETag 额外包含当前 30 分钟时间片：拿到 `304` 时，客户端缓存中的下载链接仍至少有 30 分钟有效期。
 
-`GET /v1/tasks?page=1&limit=20&status=FAILED`：分页规则见[列表与分页](#列表与分页)；`status` 为任务状态（大小写不敏感），未知状态返回 `400 error.param.invalid`。按创建时间倒序；列表不带 ETag，也不带下载链接（需要时逐个 `GET`）。
+`GET /v1/tasks?page=1&limit=20&status=FAILED&project_id=…`：分页规则见[列表与分页](#列表与分页)；`status` 为任务状态（大小写不敏感），未知状态返回 `400 error.param.invalid`；`project_id` 只列这个项目的任务，不是自己的项目时返回 `404 error.project.not_found`。按创建时间倒序；列表不带 ETag，也不带下载链接（需要时逐个 `GET`）。
 
 ### Task 与 Job
 
 ```json
 {
-  "id": "0198…", "status": "COMPLETED", "idempotency_key": "batch-2026-11-16-001",
+  "id": "0198…", "status": "COMPLETED", "project_id": "0198…", "source": "api",
+  "idempotency_key": "batch-2026-11-16-001",
   "created_at": "…", "updated_at": "…",
   "jobs": [{
     "id": "0198…", "status": "COMPLETED", "progress": 100,
-    "output_index": 0, "output_name": "preview",
+    "item_index": 0, "output_index": 0, "output_name": "preview",
     "options": { "format": "avif", "lossless": false, "color": "keep", "dynamic_range": "keep", "metadata": "strip" },
     "target": { "max_bytes": 102400 },
     "resolved_options": { "format": "avif", "quality": 72, "lossless": false, "color": "keep", "dynamic_range": "keep", "metadata": "strip" },
@@ -494,7 +521,8 @@ ETag 由任务的完整状态（各 job 的状态、进度、参数、结果、�
 }
 ```
 
-- `options`、`target`、`resolved_options`、`target_met`、`achieved`、`compression`、`error_code`、`error_message` 的含义与 [`/api` 的 Job 字段](#job-字段)相同；完成的 job 总有 `resolved_options`。
+- `project_id` 是任务所在的项目，`source` 是提交入口（`web`、`api`、`mcp`），见[项目](#项目)。
+- `item_index`、`options`、`target`、`resolved_options`、`target_met`、`achieved`、`compression`、`error_code`、`error_message` 的含义与 [`/api` 的 Job 字段](#job-字段)相同；完成的 job 总有 `resolved_options`。
 - 与 `/api` 的区别：不返回 `owner_id`、`operation`、`artifact_key`、`next_run_at`、租约与当前 attempt 等内部字段；`source_file`/`output_file` 只含上面列出的字段。URL 源的 `source_file` 另带 `source_url`，下载前 `status` 为 `FETCHING`、`size` 为 `0`。
 - **下载链接**：`GET /v1/tasks/:id` 中，状态为 `COMPLETED` 且产物已上传的 job，其 `output_file` 带 `download_url` 与 `download_expires_at`（签名时刻 + 1 小时）。链接是存储的预签名 GET，签入了以产物文件名为附件名的 `response-content-disposition`。过期后重新 `GET` 任务即可拿到新链接。创建、取消、重试与列表的响应不带下载链接。
 - **保留期**：`source_file`、`output_file` 带 `expires_at`，即存储清理删除该文件的时间；保留期为 `0` 时省略。产物过期或被删除后，job 仍是 `COMPLETED`，`output_file.status` 为 `EXPIRED` 或 `DELETED`，不带 `download_url`。规则见[存储保留期](#存储保留期)。

@@ -162,12 +162,24 @@ curl -sS -i -X POST "$LIGHTYEAR_API/v1/tasks" \
 - 不会带任何 Cookie 或凭据。**私有存储桶的图请传预签名 URL**（如 S3/R2 的 presigned GET），并让它的有效期覆盖任务排队与执行的时间；过期的链接会以 `fetch_failed`（403）失败。
 - 同一个 URL 每次提交都会重新下载和处理，不复用以前的结果。
 
+### 放进项目
+
+任务按项目归组，Web 控制台的任务页可以按项目查看。请求里给 `project_id` 就进入该项目：
+
+```json
+{ "project_id": "0198…",
+  "items": [{ "url": "https://images.example.com/photos/cat.jpg" }],
+  "options": { "format": "webp" } }
+```
+
+不给时，任务进入这个 API Key 的默认项目（在控制台创建 key 时可选）；key 没有设置时，进入账户的默认项目。`GET /v1/projects` 列出你的项目和它们的 `id`，项目在控制台的「项目」设置页创建和改名。`project_id` 不是你的项目时返回 `404 error.project.not_found`。每个接入方用一个设置了默认项目的 key，就不必在每个请求里带 `project_id`。
+
 ### 用 `Idempotency-Key` 安全重试
 
 网络超时后，你无法确定任务是否已经创建。带上 `Idempotency-Key` 后可以放心重发同一个请求：
 
 - 相同的 key、相同的请求内容：返回第一次创建的任务，状态码仍是 `202`，并带 `Idempotent-Replayed: true`，不会重复创建。
-- 相同的 key、不同的请求内容：`409 error.idempotency.conflict`。
+- 相同的 key、不同的请求内容（包括进入不同的项目）：`409 error.idempotency.conflict`。
 - key 由你生成（最长 255 字节），对整个账户有效、不会过期，所以每批不同的工作要用不同的 key，例如「批次号 + 文件哈希」。
 - 不带这个头时，每次请求都会创建新任务。
 
@@ -340,7 +352,8 @@ curl -sS -X DELETE "$LIGHTYEAR_API/v1/files/$FILE_ID" \
 
 ## 其他端点
 
-- `GET /v1/tasks?page=1&limit=20&status=FAILED`：按创建时间倒序列出任务，`limit` 最大 100，`status` 可选。`data` 为 `{items, page, limit, total}`，`total` 是所有页的任务数。列表不带下载链接。
+- `GET /v1/tasks?page=1&limit=20&status=FAILED&project_id=…`：按创建时间倒序列出任务，`limit` 最大 100，`status` 与 `project_id` 可选。`data` 为 `{items, page, limit, total}`，`total` 是所有页的任务数。列表不带下载链接。
+- `GET /v1/projects`：你的项目，默认项目在前；需要 `tasks:read`。
 - `GET /v1/usage?month=2026-11`：某月（UTC）用掉的处理单位、未结束任务预占的单位、存储占用与配额，以及按天的明细；需要 `tasks:read`。普通转换算 1 个单位，按体积目标搜索按实际编码轮数算，复用已有产物与失败不算，见[契约 §用量与配额](/contracts/http-api#用量与配额)。
 - 完整的端点表见[契约 §端点](/contracts/http-api#端点)。
 
@@ -400,6 +413,8 @@ claude mcp add --transport http lightyear "$LIGHTYEAR_API/mcp" --header "Authori
      "idempotency_key": "photo-batch-1"
    }
    ```
+
+   可选的 `project_id` 把任务放进指定项目，不给时进入 key 的默认项目，规则同上文[放进项目](#放进项目)。
 
    上传还没完成就提交，会得到 `error.param.invalid`（`reason: "upload not finished"`），补传后再提交即可。带上 `idempotency_key` 后，调用超时、结果没拿到时可以原样重试，不会建出第二个任务。
 

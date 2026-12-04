@@ -77,9 +77,10 @@ MCP 没有 `complete` 这一步：`submit_task` 遇到仍是 `UPLOADING` 的文�
 | `options` | 一份输出的 `ImageOptions`，`format` 必填 |
 | `target` | 可选，配合 `options`：`{"max_bytes": n}`，规则见[创建任务](/contracts/http-api#创建任务) |
 | `outputs` | 1–10 份输出，每份 `{name?, options, target?}`；与 `options` / `target` 二选一 |
+| `project_id` | 可选，任务进入的项目；不给时进入这个 API Key 的默认项目，key 没有设置时进入用户的默认项目。不是自己的项目时返回 `error.project.not_found`。规则见 [HTTP API §项目](/contracts/http-api#项目) |
 | `idempotency_key` | 可选，1–255 字符，语义与 `Idempotency-Key` 请求头相同（见下） |
 
-结果是创建出的任务（与 `GET /v1/tasks/:id` 的 `data` 相同），通常是 `PENDING`。
+结果是创建出的任务（与 `GET /v1/tasks/:id` 的 `data` 相同），通常是 `PENDING`，`source` 为 `mcp`，并记下所用的 key。
 
 ### `get_task`
 
