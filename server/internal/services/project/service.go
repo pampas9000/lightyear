@@ -99,6 +99,18 @@ func Lock(tx *gorm.DB, owner, id uuid.UUID) error {
 	return err
 }
 
+// Exists reports ErrNotFound unless owner has a project id.
+func Exists(db *gorm.DB, owner, id uuid.UUID) error {
+	var n int64
+	if err := db.Model(&models.Project{}).Where("id = ? AND owner_id = ?", id, owner).Count(&n).Error; err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // Resolve picks the project of a new task: requested if given, else the
 // API key's default project (keyDefault), else owner's default project.
 // requested must be owner's; keyDefault is trusted, as Delete keeps it

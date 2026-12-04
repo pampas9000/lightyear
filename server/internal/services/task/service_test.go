@@ -19,8 +19,11 @@ import (
 	"gorm.io/gorm"
 )
 
+// uploadedFile stores an UPLOADED source of owner, who gets a default
+// project if they have none.
 func uploadedFile(t *testing.T, db *gorm.DB, owner uuid.UUID) models.File {
 	t.Helper()
+	testutil.DefaultProject(t, db, owner)
 	file := models.File{OwnerID: owner, Name: "source.png", Path: "uploads/" + uuid.NewString() + ".png", Status: "UPLOADED"}
 	if err := db.Create(&file).Error; err != nil {
 		t.Fatal(err)
@@ -37,7 +40,7 @@ func TestCreateTaskStoresCanonicalOptionsAndIsIdempotent(t *testing.T) {
 	owner := uuid.New()
 	file := uploadedFile(t, db, owner)
 	s := NewService(db, nil)
-	input := CreateTaskInput{OwnerID: owner, Items: []TaskItemInput{{FileID: file.ID}}, Options: avif(70), IdempotencyKey: "one"}
+	input := CreateTaskInput{Source: models.TaskSourceWeb, OwnerID: owner, Items: []TaskItemInput{{FileID: file.ID}}, Options: avif(70), IdempotencyKey: "one"}
 	got, err := s.CreateTask(t.Context(), input)
 	if err != nil {
 		t.Fatal(err)
@@ -68,17 +71,23 @@ func TestCreateTaskRejectsInvalidRequests(t *testing.T) {
 	file := uploadedFile(t, db, owner)
 	s := NewService(db, nil)
 	items := []TaskItemInput{{FileID: file.ID}}
+	other := uuid.New()
+	testutil.DefaultProject(t, db, other)
 	for name, input := range map[string]CreateTaskInput{
 		"no items":         {OwnerID: owner, Options: avif(70)},
 		"no options":       {OwnerID: owner, Items: items},
 		"invalid options":  {OwnerID: owner, Items: items, Options: json.RawMessage(`{"format":"avif","icc_path":"/etc/passwd"}`)},
-		"foreign file":     {OwnerID: uuid.New(), Items: items, Options: avif(70)},
+		"foreign file":     {OwnerID: other, Items: items, Options: avif(70)},
 		"options+workflow": {OwnerID: owner, Items: items, Options: avif(70), WorkflowID: new(uuid.New())},
 		"missing workflow": {OwnerID: owner, Items: items, WorkflowID: new(uuid.New())},
 	} {
+		input.Source = models.TaskSourceWeb
 		if _, err := s.CreateTask(t.Context(), input); err == nil {
 			t.Errorf("%s: expected an error", name)
 		}
+	}
+	if _, err := s.CreateTask(t.Context(), CreateTaskInput{OwnerID: owner, Items: items, Options: avif(70)}); !errors.Is(err, ErrInvalidSource) {
+		t.Errorf("no source: %v, want ErrInvalidSource", err)
 	}
 }
 
@@ -87,7 +96,7 @@ func TestCompletedArtifactIsReusedForSameOwnerOnly(t *testing.T) {
 	owner := uuid.New()
 	file := uploadedFile(t, db, owner)
 	s := NewService(db, nil)
-	first, err := s.CreateTask(t.Context(), CreateTaskInput{OwnerID: owner, Items: []TaskItemInput{{FileID: file.ID}}, Options: avif(70)})
+	first, err := s.CreateTask(t.Context(), CreateTaskInput{Source: models.TaskSourceWeb, OwnerID: owner, Items: []TaskItemInput{{FileID: file.ID}}, Options: avif(70)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +105,7 @@ func TestCompletedArtifactIsReusedForSameOwnerOnly(t *testing.T) {
 	db.Model(&models.Job{}).Where("id = ?", first.Jobs[0].ID).
 		Updates(completedWith(output.ID))
 
-	again, err := s.CreateTask(t.Context(), CreateTaskInput{OwnerID: owner, Items: []TaskItemInput{{FileID: file.ID}},
+	again, err := s.CreateTask(t.Context(), CreateTaskInput{Source: models.TaskSourceWeb, OwnerID: owner, Items: []TaskItemInput{{FileID: file.ID}},
 		Options: json.RawMessage(`{"quality":70,"format":"avif","metadata":"strip"}`)})
 	if err != nil {
 		t.Fatal(err)
@@ -105,7 +114,7 @@ func TestCompletedArtifactIsReusedForSameOwnerOnly(t *testing.T) {
 	if job.Status != models.JobCompleted || job.OutputFileID == nil || *job.OutputFileID != output.ID || again.Status != models.TaskCompleted {
 		t.Fatalf("equal intent should reuse the artifact: %+v", job)
 	}
-	other, err := s.CreateTask(t.Context(), CreateTaskInput{OwnerID: owner, Items: []TaskItemInput{{FileID: file.ID}}, Options: avif(50)})
+	other, err := s.CreateTask(t.Context(), CreateTaskInput{Source: models.TaskSourceWeb, OwnerID: owner, Items: []TaskItemInput{{FileID: file.ID}}, Options: avif(50)})
 	if err != nil || other.Jobs[0].Status != models.JobPending {
 		t.Fatalf("different options must not reuse: %v %+v", err, other)
 	}
@@ -118,7 +127,7 @@ func TestWorkflowOptionsAreUsed(t *testing.T) {
 	options, _ := imageoptions.Parse([]byte(`{"format":"webp","quality":42}`))
 	wf := models.Workflow{OwnerID: owner, Name: "thumbs", Outputs: compression.WorkflowOutputs{{Options: options}}}
 	db.Create(&wf)
-	got, err := NewService(db, nil).CreateTask(t.Context(), CreateTaskInput{OwnerID: owner, WorkflowID: &wf.ID, Items: []TaskItemInput{{FileID: file.ID}}})
+	got, err := NewService(db, nil).CreateTask(t.Context(), CreateTaskInput{Source: models.TaskSourceWeb, OwnerID: owner, WorkflowID: &wf.ID, Items: []TaskItemInput{{FileID: file.ID}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +141,7 @@ func TestConcurrentIdempotentCreationCreatesOneTask(t *testing.T) {
 	owner := uuid.New()
 	file := uploadedFile(t, db, owner)
 	s := NewService(db, nil)
-	input := CreateTaskInput{OwnerID: owner, Items: []TaskItemInput{{FileID: file.ID}}, Options: avif(70), IdempotencyKey: "same"}
+	input := CreateTaskInput{Source: models.TaskSourceWeb, OwnerID: owner, Items: []TaskItemInput{{FileID: file.ID}}, Options: avif(70), IdempotencyKey: "same"}
 	var wg sync.WaitGroup
 	ids := make(chan uuid.UUID, 8)
 	for range 8 {
@@ -161,7 +170,7 @@ func TestRetryResetsTerminalJobsAndCanReplaceOptions(t *testing.T) {
 	owner := uuid.New()
 	file := uploadedFile(t, db, owner)
 	s := NewService(db, nil)
-	created, err := s.CreateTask(t.Context(), CreateTaskInput{OwnerID: owner, Items: []TaskItemInput{{FileID: file.ID}}, Options: avif(70)})
+	created, err := s.CreateTask(t.Context(), CreateTaskInput{Source: models.TaskSourceWeb, OwnerID: owner, Items: []TaskItemInput{{FileID: file.ID}}, Options: avif(70)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +214,7 @@ func TestCancelMarksJobsAndSignalsRunningAttempts(t *testing.T) {
 	running, waiting := uploadedFile(t, db, owner), uploadedFile(t, db, owner)
 	queue := &fakeQueue{}
 	s := &Service{db: db, queue: queue}
-	created, err := s.CreateTask(t.Context(), CreateTaskInput{OwnerID: owner, Items: []TaskItemInput{{FileID: running.ID}, {FileID: waiting.ID}}, Options: avif(70)})
+	created, err := s.CreateTask(t.Context(), CreateTaskInput{Source: models.TaskSourceWeb, OwnerID: owner, Items: []TaskItemInput{{FileID: running.ID}, {FileID: waiting.ID}}, Options: avif(70)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,6 +270,7 @@ func TestCancelMarksJobsAndSignalsRunningAttempts(t *testing.T) {
 func TestMultiOutputTargetReuseAndListPreload(t *testing.T) {
 	db := testutil.OpenDatabase(t)
 	owner := uuid.New()
+	testutil.DefaultProject(t, db, owner)
 	src := models.File{OwnerID: owner, Name: "hero.png", Path: "uploads/" + uuid.NewString() + ".png", Size: 200000, Status: "UPLOADED"}
 	if err := db.Create(&src).Error; err != nil {
 		t.Fatal(err)
@@ -269,7 +279,7 @@ func TestMultiOutputTargetReuseAndListPreload(t *testing.T) {
 
 	// Top-level target combined with outputs must be rejected.
 	if _, err := s.CreateTask(t.Context(), CreateTaskInput{
-		OwnerID: owner,
+		Source: models.TaskSourceWeb, OwnerID: owner,
 		Items:   []TaskItemInput{{FileID: src.ID}},
 		Outputs: json.RawMessage(`[{"name":"preview","options":{"format":"avif"}}]`),
 		Target:  json.RawMessage(`{"max_bytes":50000}`),
@@ -279,7 +289,7 @@ func TestMultiOutputTargetReuseAndListPreload(t *testing.T) {
 
 	// PNG + target rejected.
 	if _, err := s.CreateTask(t.Context(), CreateTaskInput{
-		OwnerID: owner,
+		Source: models.TaskSourceWeb, OwnerID: owner,
 		Items:   []TaskItemInput{{FileID: src.ID}},
 		Options: json.RawMessage(`{"format":"png"}`),
 		Target:  json.RawMessage(`{"max_bytes":50000}`),
@@ -289,8 +299,8 @@ func TestMultiOutputTargetReuseAndListPreload(t *testing.T) {
 
 	// Multi-output task creation.
 	created, err := s.CreateTask(t.Context(), CreateTaskInput{
-		OwnerID: owner,
-		Items:   []TaskItemInput{{FileID: src.ID}},
+		Source: models.TaskSourceWeb, OwnerID: owner,
+		Items: []TaskItemInput{{FileID: src.ID}},
 		Outputs: json.RawMessage(`[
 			{"name":"preview","options":{"format":"avif"},"target":{"max_bytes":100000}},
 			{"options":{"format":"webp","quality":80}}
@@ -333,7 +343,7 @@ func TestMultiOutputTargetReuseAndListPreload(t *testing.T) {
 
 	// Reusing the same (options, target) copies resolved_options and recomputes target_met.
 	reused, err := s.CreateTask(t.Context(), CreateTaskInput{
-		OwnerID: owner,
+		Source: models.TaskSourceWeb, OwnerID: owner,
 		Items:   []TaskItemInput{{FileID: src.ID}},
 		Options: json.RawMessage(`{"format":"avif"}`),
 		Target:  json.RawMessage(`{"max_bytes":100000}`),
@@ -349,7 +359,7 @@ func TestMultiOutputTargetReuseAndListPreload(t *testing.T) {
 
 	// Fixed quality + looser target reuses existing non-target / check-only artifact and evaluates new target_met.
 	fixedTask, err := s.CreateTask(t.Context(), CreateTaskInput{
-		OwnerID: owner,
+		Source: models.TaskSourceWeb, OwnerID: owner,
 		Items:   []TaskItemInput{{FileID: src.ID}},
 		Options: json.RawMessage(`{"format":"webp","quality":80}`),
 	})
@@ -360,7 +370,7 @@ func TestMultiOutputTargetReuseAndListPreload(t *testing.T) {
 	db.Create(&webpOut)
 	db.Model(&models.Job{}).Where("id = ?", fixedTask.Jobs[0].ID).Updates(completedWith(webpOut.ID))
 	checkOnly, err := s.CreateTask(t.Context(), CreateTaskInput{
-		OwnerID: owner,
+		Source: models.TaskSourceWeb, OwnerID: owner,
 		Items:   []TaskItemInput{{FileID: src.ID}},
 		Options: json.RawMessage(`{"format":"webp","quality":80}`),
 		Target:  json.RawMessage(`{"max_bytes":90000}`),
@@ -396,7 +406,7 @@ func TestMultiOutputTargetReuseAndListPreload(t *testing.T) {
 	// Adding a target when retrying a previously non-target job (without passing options)
 	// must drop the previously defaulted quality so worker search triggers.
 	nonTarget, err := s.CreateTask(t.Context(), CreateTaskInput{
-		OwnerID: owner,
+		Source: models.TaskSourceWeb, OwnerID: owner,
 		Items:   []TaskItemInput{{FileID: src.ID}},
 		Options: json.RawMessage(`{"format":"avif"}`),
 	})

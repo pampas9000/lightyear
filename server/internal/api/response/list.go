@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/google/uuid"
 )
 
 const (
@@ -55,4 +56,21 @@ func ParsePage(c fiber.Ctx) (p Page, ok bool, err error) {
 			ValidationDetail{Field: "limit", Reason: "must be 1-" + strconv.Itoa(MaxLimit)})
 	}
 	return Page{Page: page, Limit: limit}, true, nil
+}
+
+// ParseUUIDQuery reads an optional UUID from the query parameter name: nil
+// when it is absent. When it is not a UUID it answers 400
+// error.param.invalid naming the field and returns ok=false; the handler
+// then returns err.
+func ParseUUIDQuery(c fiber.Ctx, name string) (id *uuid.UUID, ok bool, err error) {
+	raw := c.Query(name)
+	if raw == "" {
+		return nil, true, nil
+	}
+	parsed, perr := uuid.Parse(raw)
+	if perr != nil {
+		return nil, false, RespondErrorWithDetails(c, fiber.StatusBadRequest, CodeParamInvalid, "Invalid "+name+".",
+			ValidationDetail{Field: name, Reason: "must be a valid UUID"})
+	}
+	return &parsed, true, nil
 }

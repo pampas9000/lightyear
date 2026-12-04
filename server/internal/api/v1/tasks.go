@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"transcoder/server/internal/api/middleware"
 	"transcoder/server/internal/api/response"
 	"transcoder/server/internal/models"
 	"transcoder/server/internal/services/task"
@@ -13,6 +14,7 @@ import (
 )
 
 type CreateTaskRequest struct {
+	ProjectID  *uuid.UUID           `json:"project_id,omitempty"`
 	Items      []task.TaskItemInput `json:"items"`
 	Options    json.RawMessage      `json:"options,omitempty"`
 	Target     json.RawMessage      `json:"target,omitempty"`
@@ -41,6 +43,9 @@ func (h *Handler) CreateTask(c fiber.Ctx) error {
 	}
 	t, replayed, err := h.tasks.Create(c.Context(), task.CreateTaskInput{
 		OwnerID:        owner(c),
+		ProjectID:      req.ProjectID,
+		Source:         models.TaskSourceAPI,
+		APIKey:         middleware.APIKey(c),
 		WorkflowID:     req.WorkflowID,
 		Items:          req.Items,
 		Options:        req.Options,
@@ -100,7 +105,13 @@ func (h *Handler) ListTasks(c fiber.Ctx) error {
 	if !ok {
 		return err
 	}
-	tasks, total, err := h.tasks.ListTasks(c.Context(), owner(c), task.ListTasksParams{Page: p.Page, Limit: p.Limit, Status: c.Query("status")})
+	projectID, ok, err := response.ParseUUIDQuery(c, "project_id")
+	if !ok {
+		return err
+	}
+	tasks, total, err := h.tasks.ListTasks(c.Context(), owner(c), task.ListTasksParams{
+		Page: p.Page, Limit: p.Limit, Status: c.Query("status"), ProjectID: projectID,
+	})
 	if err != nil {
 		return respondTaskError(c, err, "list tasks")
 	}
@@ -154,4 +165,22 @@ func (h *Handler) DeleteTask(c fiber.Ctx) error {
 		return respondTaskError(c, err, "delete task")
 	}
 	return response.RespondSuccess(c, fiber.StatusOK, response.CodeOK, "Task deleted.", res)
+}
+
+// ListProjects lists the caller's projects, the default one first, so a
+// client can find the project_id to submit into.
+func (h *Handler) ListProjects(c fiber.Ctx) error {
+	p, ok, err := response.ParsePage(c)
+	if !ok {
+		return err
+	}
+	projects, total, err := h.projects.List(c.Context(), owner(c), p.Limit, p.Offset())
+	if err != nil {
+		return internalError(c, "list projects", err)
+	}
+	out := make([]Project, len(projects))
+	for i := range projects {
+		out[i] = NewProject(&projects[i])
+	}
+	return response.RespondSuccess(c, fiber.StatusOK, response.CodeOK, "Projects fetched.", response.NewList(out, p, total))
 }

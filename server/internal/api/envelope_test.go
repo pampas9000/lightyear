@@ -149,7 +149,7 @@ func TestEveryRouteAnswersEnvelope(t *testing.T) {
 	app.Get("/test-panic", func(fiber.Ctx) error { panic("secret panic detail") })
 
 	owner := uuid.New()
-	_, apiKey, err := router.keys.Create(t.Context(), owner, "sweep", apikey.AllScopes)
+	_, apiKey, err := router.keys.Create(t.Context(), owner, apikey.CreateInput{Name: "sweep", Scopes: apikey.AllScopes})
 	if err != nil {
 		t.Fatal(err)
 	}
