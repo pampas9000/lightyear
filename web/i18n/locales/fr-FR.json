@@ -79,8 +79,6 @@
         "files_count": "{count} fichiers",
         "failed_count": "{count} échoué(s)",
         "records_note": "Ceci est l’historique des traitements. Les fichiers produits sont supprimés à la fin de leur durée de conservation.",
-        "project_label": "Projet",
-        "all_projects": "Tous les projets",
         "show_items": "Afficher {count} éléments",
         "hide_items": "Masquer {count} éléments",
         "source_web": "Web",
@@ -114,7 +112,7 @@
         "creating_task": "Création de la tâche...",
         "task_created": "Tâche créée",
         "unsupported_file_type": "« {name} » n’est pas une image prise en charge. Utilisez JPEG, PNG, WebP, GIF, TIFF, HEIC, AVIF ou JPEG XL.",
-        "project_label": "Projet"
+        "project_hint": "Envoi vers {name}"
     },
     "task_detail": {
         "back_to_tasks": "Retour aux tâches",
@@ -365,6 +363,12 @@
         "toast_deleted": "Projet supprimé",
         "delete_blocked_default": "Le projet par défaut ne peut pas être supprimé.",
         "delete_blocked_has_tasks": "Ce projet contient encore des tâches. Supprimez-les d’abord.",
-        "delete_blocked_used_by_api_key": "Une clé API active utilise ce projet par défaut. Révoquez d’abord la clé."
+        "delete_blocked_used_by_api_key": "Une clé API active utilise ce projet par défaut. Révoquez d’abord la clé.",
+        "current_label": "Projet",
+        "current_tooltip": "Projet : {name}",
+        "switch_to": "Changer de projet",
+        "new_project": "Nouveau projet",
+        "manage": "Gérer les projets",
+        "create_switches": "Vous passerez au nouveau projet."
     }
 }

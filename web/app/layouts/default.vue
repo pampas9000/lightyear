@@ -18,6 +18,9 @@
 
             <!-- Navigation content -->
             <SidebarContent class="py-3">
+                <!-- The current project scopes the pages below it. -->
+                <ProjectSwitcher v-if="isAuthenticated" />
+
                 <!-- Action button (New Task) -->
                 <div class="px-2 mb-3">
                     <SidebarMenuButton as-child size="lg"
@@ -114,13 +117,6 @@
                                 <DropdownMenuSeparator class="my-1 bg-hairline" />
                                 <DropdownMenuItem as-child
                                     class="flex items-center gap-2 px-2.5 py-1.5 text-xs text-ink hover:bg-surface-2 focus:bg-surface-2 rounded-md cursor-pointer font-medium transition-colors">
-                                    <NuxtLink to="/settings/projects">
-                                        <FolderKanban class="w-3.5 h-3.5 shrink-0" />
-                                        <span>{{ $t('nav.projects') }}</span>
-                                    </NuxtLink>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem as-child
-                                    class="flex items-center gap-2 px-2.5 py-1.5 text-xs text-ink hover:bg-surface-2 focus:bg-surface-2 rounded-md cursor-pointer font-medium transition-colors">
                                     <NuxtLink to="/settings/api-keys">
                                         <KeyRound class="w-3.5 h-3.5 shrink-0" />
                                         <span>{{ $t('nav.api_keys') }}</span>
@@ -184,11 +180,12 @@
 
 <script setup lang="ts">
 import { useAuth } from '~/composables/useAuth'
+import { useCurrentProject } from '~/composables/useCurrentProject'
+import ProjectSwitcher from '~/components/ProjectSwitcher.vue'
 import {
     Plus,
     LayoutDashboard,
     ListTodo,
-    FolderKanban,
     Zap,
     BookOpen,
     LogOut,
@@ -227,6 +224,13 @@ const { isAuthenticated, user, logout, showAuthModal } = useAuth()
 const route = useRoute()
 const { t } = useI18n()
 
+// Pages read the current project in setup, so on the server the projects
+// must be loaded before they render; the browser gets them with the page.
+const { projectsQuery } = useCurrentProject()
+if (import.meta.server && isAuthenticated.value) {
+    await projectsQuery.suspense().catch(() => undefined)
+}
+
 const navItems = [
     { to: '/', icon: Zap, label: 'nav.local_transcode' },
     { to: '/overview', icon: LayoutDashboard, label: 'nav.overview' },
@@ -236,7 +240,7 @@ const navItems = [
 const pageTitle = computed(() => {
     if (route.path === '/tasks/new') return t('nav.new_task')
     if (route.path === '/settings/api-keys') return t('nav.api_keys')
-    if (route.path === '/settings/projects') return t('nav.projects')
+    if (route.path === '/projects') return t('nav.projects')
     if (route.path === '/settings/usage') return t('nav.usage')
     if (route.path.startsWith('/tasks/')) return t('nav.tasks')
     const item = navItems.find(i => i.to === route.path)

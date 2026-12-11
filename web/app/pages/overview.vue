@@ -4,12 +4,13 @@ import type { Task, TaskStats } from '~/lib/types/task'
 import { TaskStatus } from '~/lib/types/task'
 import { useTaskList, useTaskStats } from '~/composables/queries/tasks'
 import { renderState } from '~/composables/queries/prefetch'
+import { useCurrentProject } from '~/composables/useCurrentProject'
 import {
     Activity, Clock, CheckCircle2, AlertCircle,
     Plus, Loader2, Calendar, RotateCcw,
     Database, Cpu, Video, FileVideo,
     Check, MoreVertical, FileX, FileX2, ArrowUpRight,
-    Zap, SlidersHorizontal
+    Zap, SlidersHorizontal, FolderKanban
 } from '@lucide/vue'
 import {
     Card,
@@ -32,9 +33,11 @@ const EMPTY_STATS: TaskStats = {
     PARTIALLY_FAILED: 0
 }
 
-// The overview shows the eight newest tasks.
-const statsQuery = useTaskStats()
-const recentQuery = useTaskList({ page: 1, limit: 8 })
+// The overview covers the current project: its counts, trend and eight
+// newest tasks. Storage is the user's, across projects.
+const { current, currentId } = useCurrentProject()
+const statsQuery = useTaskStats(currentId)
+const recentQuery = useTaskList(() => ({ page: 1, limit: 8, projectId: currentId.value }), () => !!currentId.value)
 
 const stats = computed(() => statsQuery.data.value ?? EMPTY_STATS)
 const tasks = computed<Task[] | null>(() => recentQuery.data.value?.items ?? null)
@@ -113,6 +116,12 @@ const getTaskProgress = (task: Task) => {
             <div>
                 <h1 class="text-xl font-semibold tracking-tight text-ink">{{ $t('nav.overview') }}</h1>
                 <p class="mt-1 flex items-center gap-2 text-sm text-ink-subtle">
+                    <template v-if="current">
+                        <span class="inline-flex items-center gap-1 text-ink-muted font-medium">
+                            <FolderKanban class="w-3.5 h-3.5" />{{ current.name }}
+                        </span>
+                        <span>·</span>
+                    </template>
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                     {{ $t('dashboard.all_operational') }}
                 </p>

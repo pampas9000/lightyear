@@ -18,7 +18,8 @@ export const queryKeys = {
         list: (params: TaskListParams) => ["tasks", "list", params] as const,
         details: () => ["tasks", "detail"] as const,
         detail: (id: string) => ["tasks", "detail", id] as const,
-        stats: () => ["tasks", "stats"] as const,
+        /** Without a project id, the prefix that covers every project's stats. */
+        stats: (projectId?: string) => (projectId ? (["tasks", "stats", projectId] as const) : (["tasks", "stats"] as const)),
     },
     drafts: {
         all: ["drafts"] as const,

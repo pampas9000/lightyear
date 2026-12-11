@@ -79,8 +79,6 @@
         "files_count": "{count} 個文件",
         "failed_count": "{count} 個失敗",
         "records_note": "這裡是處理紀錄，產物在保留期結束後會被刪除。",
-        "project_label": "專案",
-        "all_projects": "全部專案",
         "show_items": "展開 {count} 項",
         "hide_items": "收合 {count} 項",
         "source_web": "網頁",
@@ -114,7 +112,7 @@
         "creating_task": "正在創建任務...",
         "task_created": "任務已創建",
         "unsupported_file_type": "「{name}」不是支援的圖片格式，請使用 JPEG、PNG、WebP、GIF、TIFF、HEIC、AVIF 或 JPEG XL。",
-        "project_label": "專案"
+        "project_hint": "提交到 {name}"
     },
     "task_detail": {
         "back_to_tasks": "返回任務列表",
@@ -365,6 +363,12 @@
         "toast_deleted": "專案已刪除",
         "delete_blocked_default": "預設專案不能刪除。",
         "delete_blocked_has_tasks": "這個專案裡還有任務，請先刪除這些任務。",
-        "delete_blocked_used_by_api_key": "有效的 API Key 把這個專案設為預設，請先撤銷該 Key。"
+        "delete_blocked_used_by_api_key": "有效的 API Key 把這個專案設為預設，請先撤銷該 Key。",
+        "current_label": "專案",
+        "current_tooltip": "專案：{name}",
+        "switch_to": "切換專案",
+        "new_project": "新增專案",
+        "manage": "管理專案",
+        "create_switches": "建立後會切換到新專案。"
     }
 }

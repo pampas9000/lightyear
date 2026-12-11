@@ -2,7 +2,8 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { useAuth } from '~/composables/useAuth'
 import { parseApiError } from '~/composables/useApi'
-import { useProjectMutations, useProjects } from '~/composables/queries/projects'
+import { useProjectMutations } from '~/composables/queries/projects'
+import { useCurrentProject } from '~/composables/useCurrentProject'
 import { renderState } from '~/composables/queries/prefetch'
 import type { Project } from '~/lib/types/project'
 import { FolderKanban, Plus, Loader2, Copy, Check, Pencil, Trash2, X } from '@lucide/vue'
@@ -28,8 +29,7 @@ useHead({
 
 const { isAuthenticated, showAuthModal } = useAuth()
 
-const projectsQuery = useProjects()
-const projects = computed(() => projectsQuery.data.value ?? [])
+const { projectsQuery, projects, currentId, select } = useCurrentProject()
 const { loading } = renderState(projectsQuery)
 watch(() => projectsQuery.error.value, (err) => {
     if (err) toast.error(parseApiError(err).userMessage)
@@ -85,7 +85,11 @@ const deleteProject = async () => {
     const target = deleteTarget.value
     if (!target) return
     try {
+        const wasCurrent = target.id === currentId.value
         await remove.mutateAsync(target.id)
+        // The current project is gone: work in the default one again.
+        const fallback = projects.value.find(p => p.is_default)
+        if (wasCurrent && fallback) select(fallback.id)
         toast.success(t('projects.toast_deleted'))
         deleteTarget.value = null
     } catch (err) {

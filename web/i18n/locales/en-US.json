@@ -79,8 +79,6 @@
         "files_count": "{count} files",
         "failed_count": "{count} failed",
         "records_note": "These are processing records. Outputs are deleted when their retention period ends.",
-        "project_label": "Project",
-        "all_projects": "All projects",
         "show_items": "Show {count} items",
         "hide_items": "Hide {count} items",
         "source_web": "Web",
@@ -114,7 +112,7 @@
         "creating_task": "Creating Task...",
         "task_created": "Task Created",
         "unsupported_file_type": "“{name}” is not a supported image. Use JPEG, PNG, WebP, GIF, TIFF, HEIC, AVIF or JPEG XL.",
-        "project_label": "Project"
+        "project_hint": "Submitting to {name}"
     },
     "task_detail": {
         "back_to_tasks": "Back to Tasks",
@@ -365,6 +363,12 @@
         "toast_deleted": "Project deleted",
         "delete_blocked_default": "The default project cannot be deleted.",
         "delete_blocked_has_tasks": "This project still has tasks. Delete them first.",
-        "delete_blocked_used_by_api_key": "An active API key uses this project by default. Revoke the key first."
+        "delete_blocked_used_by_api_key": "An active API key uses this project by default. Revoke the key first.",
+        "current_label": "Project",
+        "current_tooltip": "Project: {name}",
+        "switch_to": "Switch project",
+        "new_project": "New project",
+        "manage": "Manage projects",
+        "create_switches": "You will switch to the new project."
     }
 }

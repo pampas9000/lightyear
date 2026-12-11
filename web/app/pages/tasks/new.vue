@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { useRoute, useRouter } from "vue-router";
+import { useRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import { parseApiError } from "~/composables/useApi";
 import { useAuth } from "~/composables/useAuth";
 import { useCreateTask } from "~/composables/queries/tasks";
-import { useProjects } from "~/composables/queries/projects";
+import { useCurrentProject } from "~/composables/useCurrentProject";
 import { useDeleteDraft, useDraftFiles } from "~/composables/queries/drafts";
 import { useUploadQueue } from "~/composables/useUploadQueue";
 import { useTaskDraft } from "~/composables/useTaskDraft";
@@ -15,14 +15,6 @@ import type { ImageOptions } from "~/lib/types/image-options";
 import { defaultOptions, sanitize } from "~/lib/image-options";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/components/ui/select";
 import ImageOptionsForm from "@/components/ImageOptionsForm.vue";
 import WorkflowPresetPanel from "@/components/new-task/WorkflowPresetPanel.vue";
 import FileDropOverlay from "@/components/new-task/FileDropOverlay.vue";
@@ -36,26 +28,10 @@ useHead({
 });
 
 const router = useRouter();
-const route = useRoute();
 const { isAuthenticated, showAuthModal, user } = useAuth();
 
-// The project the task goes to: the one the task list was filtered by
-// (?project=), else the default project. Hidden with only one project.
-const projectsQuery = useProjects();
-const projects = computed(() => projectsQuery.data.value ?? []);
-const chosenProject = ref<string | undefined>(
-    typeof route.query.project === "string" && route.query.project ? route.query.project : undefined,
-);
-const projectId = computed<string | undefined>({
-    get: () => {
-        const list = projects.value;
-        if (chosenProject.value && list.some((p) => p.id === chosenProject.value)) return chosenProject.value;
-        return list.find((p) => p.is_default)?.id;
-    },
-    set: (id) => {
-        chosenProject.value = id;
-    },
-});
+// The task goes to the current project, switched in the sidebar.
+const { current, currentId } = useCurrentProject();
 
 // Output options and optional target for every file in the task.
 const options = ref<ImageOptions>(defaultOptions());
@@ -185,11 +161,9 @@ const generateRequestSnapshot = () => {
         .map((f) => f.serverFileId as string);
 
     const items = sortedIds.map((id) => ({ file_id: id }));
-    // Part of the snapshot, so choosing another project gets a new
-    // idempotency key instead of a conflict. The default project is left
-    // out: the server files a task without project_id there anyway.
-    const isDefault = projects.value.find((p) => p.id === projectId.value)?.is_default ?? true;
-    const project = projectId.value && !isDefault ? { project_id: projectId.value } : {};
+    // Part of the snapshot, so switching project gets a new idempotency
+    // key instead of a conflict.
+    const project = currentId.value ? { project_id: currentId.value } : {};
 
     if (usesWorkflow.value) {
         return JSON.stringify({
@@ -307,22 +281,10 @@ const handleDrop = (e: DragEvent) => {
             <p class="text-xs text-ink-subtle font-medium">
                 {{ $t("new_task.subtitle") }}
             </p>
-            <div v-if="projects.length > 1" class="mt-3 flex items-center gap-2">
-                <Label for="new-task-project" class="text-xs font-medium text-ink-muted flex items-center gap-1.5">
-                    <FolderKanban class="w-3.5 h-3.5 text-ink-subtle" />
-                    {{ $t("new_task.project_label") }}
-                </Label>
-                <Select v-model="projectId" :disabled="isFormDisabled">
-                    <SelectTrigger id="new-task-project" class="w-[220px] h-8 text-xs cursor-pointer">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem v-for="p in projects" :key="p.id" :value="p.id" class="text-xs cursor-pointer">
-                            {{ p.name }}
-                        </SelectItem>
-                    </SelectContent>
-                </Select>
-            </div>
+            <p v-if="current" class="mt-2 inline-flex items-center gap-1.5 text-xs text-ink-muted">
+                <FolderKanban class="w-3.5 h-3.5 text-ink-subtle" />
+                {{ $t("new_task.project_hint", { name: current.name }) }}
+            </p>
         </div>
 
         <div class="grid gap-6">
