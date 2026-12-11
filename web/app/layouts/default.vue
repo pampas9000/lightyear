@@ -66,7 +66,7 @@
                 </SidebarGroup>
             </SidebarContent>
 
-            <!-- Footer: Settings, switchers, Profile -->
+            <!-- Footer: switchers and documentation -->
             <SidebarFooter class="border-t border-hairline p-2 gap-1">
                 <!-- Switchers -->
                 <div class="flex items-center gap-1 group-data-[collapsible=icon]:hidden">
@@ -83,88 +83,8 @@
                             <a href="#"
                                 class="w-full justify-start gap-2.5 px-2.5 h-8 text-sm font-medium text-ink-muted hover:bg-surface-2 hover:text-ink rounded-md transition-colors cursor-pointer flex items-center">
                                 <BookOpen class="w-4 h-4 shrink-0" stroke-width="1.75" />
-                                <span class="group-data-[collapsible=icon]:hidden">{{ $t('common.documentation')
-                                }}</span>
+                                <span class="group-data-[collapsible=icon]:hidden">{{ $t('common.documentation') }}</span>
                             </a>
-                        </SidebarMenuButton>
-                    </SidebarMenuItem>
-                </SidebarMenu>
-
-                <!-- Auth/User profile -->
-                <SidebarMenu v-if="isAuthenticated">
-                    <SidebarMenuItem>
-                        <DropdownMenu>
-                            <DropdownMenuTrigger as-child>
-                                <SidebarMenuButton
-                                    size="lg"
-                                    class="w-full flex items-center gap-2.5 px-3 h-12 rounded-lg hover:bg-surface-2 transition-all cursor-pointer border border-transparent hover:border-hairline data-[state=open]:bg-surface-2 group-data-[collapsible=icon]:!p-0 group-data-[collapsible=icon]:!h-9 group-data-[collapsible=icon]:!w-9 group-data-[collapsible=icon]:justify-center"
-                                    :tooltip="user?.username"
-                                >
-                                    <div
-                                        class="w-7 h-7 rounded-full bg-surface-2 flex items-center justify-center text-xs font-bold text-ink-subtle shrink-0 border border-hairline overflow-hidden shadow-sm"
-                                    >
-                                        {{ user?.username?.charAt(0)?.toUpperCase() }}
-                                    </div>
-                                    <div class="flex flex-col text-left min-w-0 flex-1 group-data-[collapsible=icon]:hidden leading-tight">
-                                        <span class="text-xs font-semibold text-ink truncate">{{ user?.username }}</span>
-                                        <span class="text-[11px] text-ink-subtle font-medium truncate mt-0.5">{{ user?.email || $t('sidebar.pro_plan') }}</span>
-                                    </div>
-                                    <ChevronsUpDown class="w-4 h-4 shrink-0 text-ink-subtle group-data-[collapsible=icon]:hidden ml-auto" />
-                                </SidebarMenuButton>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent
-                                side="top"
-                                align="start"
-                                class="w-56 rounded-lg shadow-md border-hairline bg-surface-1 p-1"
-                                :side-offset="8"
-                            >
-                                <DropdownMenuLabel class="p-2 font-normal">
-                                    <div class="flex items-center gap-2.5 text-left">
-                                        <div
-                                            class="w-8 h-8 rounded-full bg-surface-2 flex items-center justify-center text-xs font-bold text-ink-subtle shrink-0 border border-hairline overflow-hidden shadow-sm"
-                                        >
-                                            {{ user?.username?.charAt(0)?.toUpperCase() }}
-                                        </div>
-                                        <div class="flex flex-col min-w-0 flex-1 leading-tight">
-                                            <span class="text-xs font-semibold text-ink truncate">{{ user?.username }}</span>
-                                            <span class="text-[11px] text-ink-subtle font-medium truncate mt-0.5">{{ user?.email || $t('sidebar.pro_plan') }}</span>
-                                        </div>
-                                    </div>
-                                </DropdownMenuLabel>
-                                <DropdownMenuSeparator class="my-1 bg-hairline" />
-                                <DropdownMenuItem as-child
-                                    class="flex items-center gap-2 px-2.5 py-1.5 text-xs text-ink hover:bg-surface-2 focus:bg-surface-2 rounded-md cursor-pointer font-medium transition-colors">
-                                    <NuxtLink to="/settings/api-keys">
-                                        <KeyRound class="w-3.5 h-3.5 shrink-0" />
-                                        <span>{{ $t('nav.api_keys') }}</span>
-                                    </NuxtLink>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem as-child
-                                    class="flex items-center gap-2 px-2.5 py-1.5 text-xs text-ink hover:bg-surface-2 focus:bg-surface-2 rounded-md cursor-pointer font-medium transition-colors">
-                                    <NuxtLink to="/settings/usage">
-                                        <Gauge class="w-3.5 h-3.5 shrink-0" />
-                                        <span>{{ $t('nav.usage') }}</span>
-                                    </NuxtLink>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                    @click="logout"
-                                    class="flex items-center gap-2 px-2.5 py-1.5 text-xs text-red-500 dark:text-red-400 hover:bg-red-500/10 focus:bg-red-500/10 focus:text-red-500 rounded-md cursor-pointer font-medium transition-colors"
-                                >
-                                    <LogOut class="w-3.5 h-3.5 shrink-0" />
-                                    <span>{{ $t('nav.logout') }}</span>
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                    </SidebarMenuItem>
-                </SidebarMenu>
-                <SidebarMenu v-else>
-                    <SidebarMenuItem>
-                        <SidebarMenuButton as-child :tooltip="$t('common.login')">
-                            <Button @click="showAuthModal = true" variant="outline"
-                                class="w-full h-8 mt-1 font-medium text-sm shadow-xs hover:bg-surface-2 rounded-md border-hairline-strong cursor-pointer group-data-[collapsible=icon]:h-8 group-data-[collapsible=icon]:w-8 group-data-[collapsible=icon]:p-0">
-                                <span class="group-data-[collapsible=icon]:hidden">{{ $t('common.login') }}</span>
-                                <LogIn class="w-4 h-4 hidden group-data-[collapsible=icon]:block shrink-0" />
-                            </Button>
                         </SidebarMenuButton>
                     </SidebarMenuItem>
                 </SidebarMenu>
@@ -193,8 +113,70 @@
                     </template>
                     <span class="text-sm font-medium text-ink truncate">{{ pageTitle }}</span>
                 </div>
-                <!-- Pages teleport their toolbar actions here. -->
-                <div id="header-actions" class="flex items-center gap-2 shrink-0" />
+                <div class="flex items-center gap-2.5 shrink-0">
+                    <!-- Pages teleport their toolbar actions here. -->
+                    <div id="header-actions" class="flex items-center gap-2 shrink-0" />
+
+                    <!-- Account menu / Sign in -->
+                    <DropdownMenu v-if="isAuthenticated">
+                        <DropdownMenuTrigger as-child>
+                            <button
+                                type="button"
+                                class="w-8 h-8 rounded-full bg-surface-2 hover:bg-surface-3 border border-hairline flex items-center justify-center text-xs font-semibold text-ink transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                                :aria-label="user?.username"
+                                :title="user?.username"
+                            >
+                                {{ user?.username?.charAt(0)?.toUpperCase() }}
+                            </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                            side="bottom"
+                            align="end"
+                            class="w-56 rounded-lg shadow-md border-hairline bg-popover p-1"
+                            :side-offset="8"
+                        >
+                            <DropdownMenuLabel class="p-2 font-normal">
+                                <div class="flex items-center gap-2.5 text-left">
+                                    <div
+                                        class="w-8 h-8 rounded-full bg-surface-2 flex items-center justify-center text-xs font-semibold text-ink-subtle shrink-0 border border-hairline"
+                                    >
+                                        {{ user?.username?.charAt(0)?.toUpperCase() }}
+                                    </div>
+                                    <div class="flex flex-col min-w-0 flex-1 leading-tight">
+                                        <span class="text-xs font-semibold text-ink truncate">{{ user?.username }}</span>
+                                        <span class="text-[11px] text-ink-subtle font-medium truncate mt-0.5">{{ user?.email || $t('sidebar.pro_plan') }}</span>
+                                    </div>
+                                </div>
+                            </DropdownMenuLabel>
+                            <DropdownMenuSeparator class="my-1 bg-hairline" />
+                            <DropdownMenuItem as-child
+                                class="flex items-center gap-2 px-2.5 py-1.5 text-xs text-ink hover:bg-surface-2 focus:bg-surface-2 rounded-md cursor-pointer font-medium transition-colors">
+                                <NuxtLink to="/settings/api-keys">
+                                    <KeyRound class="w-3.5 h-3.5 shrink-0" />
+                                    <span>{{ $t('nav.api_keys') }}</span>
+                                </NuxtLink>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem as-child
+                                class="flex items-center gap-2 px-2.5 py-1.5 text-xs text-ink hover:bg-surface-2 focus:bg-surface-2 rounded-md cursor-pointer font-medium transition-colors">
+                                <NuxtLink to="/settings/usage">
+                                    <Gauge class="w-3.5 h-3.5 shrink-0" />
+                                    <span>{{ $t('nav.usage') }}</span>
+                                </NuxtLink>
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator class="my-1 bg-hairline" />
+                            <DropdownMenuItem
+                                @click="logout"
+                                class="flex items-center gap-2 px-2.5 py-1.5 text-xs text-red-500 dark:text-red-400 hover:bg-red-500/10 focus:bg-red-500/10 focus:text-red-500 rounded-md cursor-pointer font-medium transition-colors"
+                            >
+                                <LogOut class="w-3.5 h-3.5 shrink-0" />
+                                <span>{{ $t('nav.logout') }}</span>
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                    <Button v-else size="sm" variant="outline" class="h-8 px-3 text-xs font-medium cursor-pointer" @click="showAuthModal = true">
+                        {{ $t('common.login') }}
+                    </Button>
+                </div>
             </header>
 
             <main class="relative flex-1 overflow-y-auto">
@@ -217,8 +199,6 @@ import {
     Zap,
     BookOpen,
     LogOut,
-    LogIn,
-    ChevronsUpDown,
     KeyRound,
     Gauge,
     Video
