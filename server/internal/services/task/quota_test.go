@@ -122,7 +122,7 @@ func TestGetStatsUsesStorageQuota(t *testing.T) {
 		}
 	}
 	limit := func(owner uuid.UUID) (int64, *int64) {
-		stats, err := s.GetStats(t.Context(), owner)
+		stats, err := s.GetStats(t.Context(), owner, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -147,7 +147,7 @@ func TestGetStatsUsesStorageQuota(t *testing.T) {
 	if _, lim := limit(uuid.New()); lim == nil || *lim != 1000 {
 		t.Fatalf("no user row: limit %v, want the global 1000", lim)
 	}
-	if stats, err := NewService(db, nil).GetStats(t.Context(), global); err != nil || stats.StorageLimit != nil {
+	if stats, err := NewService(db, nil).GetStats(t.Context(), global, nil); err != nil || stats.StorageLimit != nil {
 		t.Fatalf("without quotas: %v %+v, want unlimited", err, stats)
 	}
 }

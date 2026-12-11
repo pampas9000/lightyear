@@ -84,9 +84,13 @@ func (h *TaskHandler) GetStats(c fiber.Ctx) error {
 		return respondNoUser(c)
 	}
 
-	stats, err := h.service.GetStats(c.Context(), ownerID)
+	projectID, ok, err := response.ParseUUIDQuery(c, "project_id")
+	if !ok {
+		return err
+	}
+	stats, err := h.service.GetStats(c.Context(), ownerID, projectID)
 	if err != nil {
-		return response.RespondInternal(c, "Failed to fetch stats.", err)
+		return apierr.RespondTask(c, err, "fetch stats")
 	}
 
 	return response.RespondSuccess(c, fiber.StatusOK, response.CodeOK, "Stats fetched.", stats)
