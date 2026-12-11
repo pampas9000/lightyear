@@ -3,14 +3,14 @@
         <DropdownMenu>
             <DropdownMenuTrigger as-child>
                 <SidebarMenuButton
-                    class="group w-full h-10 flex items-center gap-2.5 px-2.5 rounded-lg border border-hairline bg-surface-1 text-ink hover:bg-surface-2 data-[state=open]:bg-surface-2 shadow-2xs transition-colors cursor-pointer group-data-[collapsible=icon]:h-9 group-data-[collapsible=icon]:w-9 group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:shadow-none"
+                    class="group w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-ink hover:bg-surface-2 data-[state=open]:bg-surface-2 transition-colors cursor-pointer group-data-[collapsible=icon]:h-9 group-data-[collapsible=icon]:w-9 group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:justify-center"
                     :tooltip="tooltip">
                     <span
                         class="w-6 h-6 rounded-md bg-primary-soft text-primary-soft-foreground border border-primary/15 flex items-center justify-center text-xs font-semibold shrink-0">
                         <template v-if="currentInitial">{{ currentInitial }}</template>
                         <FolderKanban v-else class="w-3.5 h-3.5" stroke-width="2" />
                     </span>
-                    <span class="text-sm font-medium truncate flex-1 text-left group-data-[collapsible=icon]:hidden">
+                    <span class="text-sm font-semibold truncate flex-1 text-left group-data-[collapsible=icon]:hidden">
                         {{ current?.name ?? '' }}
                     </span>
                     <ChevronsUpDown class="w-3.5 h-3.5 shrink-0 text-ink-subtle opacity-70 group-hover:opacity-100 group-data-[collapsible=icon]:hidden" />

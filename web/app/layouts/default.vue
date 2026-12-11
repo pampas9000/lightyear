@@ -2,25 +2,25 @@
     <SidebarProvider>
         <!-- Sidebar -->
         <Sidebar collapsible="icon" class="border-r border-hairline bg-surface-2/60 dark:bg-surface-1">
-            <!-- Header (56px, aligned flush with the top bar) -->
-            <SidebarHeader class="h-14 border-b border-hairline px-3.5 flex flex-row items-center group-data-[collapsible=icon]:px-2 group-data-[collapsible=icon]:justify-center">
-                <NuxtLink to="/" class="flex items-center gap-2.5 min-w-0 overflow-hidden rounded-md px-1 py-0.5 hover:bg-surface-2 transition-colors">
+            <!-- Header: brand + current project scope -->
+            <SidebarHeader class="border-b border-hairline px-3 pt-3.5 pb-2.5 gap-2 group-data-[collapsible=icon]:px-2 group-data-[collapsible=icon]:items-center">
+                <NuxtLink to="/" class="flex items-center gap-2.5 min-w-0 overflow-hidden rounded-md px-1.5 py-1 hover:bg-surface-2 transition-colors group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
                     <div
                         class="w-6 h-6 rounded-md bg-primary text-primary-foreground flex items-center justify-center shrink-0">
                         <Video class="w-3.5 h-3.5" stroke-width="2" />
                     </div>
                     <span class="text-sm font-semibold tracking-tight text-ink truncate group-data-[collapsible=icon]:hidden">Lightyear</span>
                 </NuxtLink>
+
+                <ProjectSwitcher v-if="isAuthenticated" />
             </SidebarHeader>
 
             <!-- Navigation content -->
-            <SidebarContent class="px-3 py-4 gap-0">
-                <!-- Project switcher & primary action -->
-                <div class="space-y-2.5">
-                    <ProjectSwitcher v-if="isAuthenticated" />
-
+            <SidebarContent class="px-3 pt-4 pb-3 gap-0">
+                <!-- Primary action -->
+                <div>
                     <SidebarMenuButton as-child :tooltip="$t('nav.new_task')"
-                        class="w-full h-10 bg-primary hover:bg-primary-hover hover:text-primary-foreground text-primary-foreground rounded-lg shadow-xs border-none transition-colors gap-2 font-medium text-sm cursor-pointer justify-center group-data-[collapsible=icon]:h-9 group-data-[collapsible=icon]:w-9 group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:p-0">
+                        class="w-full h-11 bg-primary hover:bg-primary-hover hover:text-primary-foreground text-primary-foreground rounded-lg shadow-xs border-none transition-colors gap-2 font-medium text-sm cursor-pointer justify-center group-data-[collapsible=icon]:h-9 group-data-[collapsible=icon]:w-9 group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:p-0">
                         <NuxtLink to="/tasks/new">
                             <Plus class="w-4 h-4 shrink-0" stroke-width="2.25" />
                             <span class="group-data-[collapsible=icon]:hidden">{{ $t('nav.new_task') }}</span>
@@ -30,7 +30,7 @@
 
                 <!-- Project-scoped pages -->
                 <SidebarGroup class="px-0 pt-5 pb-0">
-                    <SidebarGroupLabel class="px-2.5 h-6 text-[11px] font-medium uppercase tracking-wider text-ink-tertiary group-data-[collapsible=icon]:pointer-events-none">
+                    <SidebarGroupLabel class="px-2.5 h-6 text-[11px] font-medium uppercase tracking-wider text-ink-tertiary group-data-[collapsible=icon]:hidden">
                         {{ $t('nav.workspace') }}
                     </SidebarGroupLabel>
                     <SidebarGroupContent>
@@ -51,7 +51,7 @@
 
                 <!-- Local browser sandbox (independent of the active project) -->
                 <SidebarGroup class="px-0 pt-4 pb-0">
-                    <SidebarGroupLabel class="px-2.5 h-6 text-[11px] font-medium uppercase tracking-wider text-ink-tertiary group-data-[collapsible=icon]:pointer-events-none">
+                    <SidebarGroupLabel class="px-2.5 h-6 text-[11px] font-medium uppercase tracking-wider text-ink-tertiary group-data-[collapsible=icon]:hidden">
                         {{ $t('nav.local_tools') }}
                     </SidebarGroupLabel>
                     <SidebarGroupContent>
