@@ -10,7 +10,7 @@ import {
     Plus, Loader2, Calendar, RotateCcw,
     Database, Cpu, Video, FileVideo,
     Check, MoreVertical, FileX, FileX2, ArrowUpRight,
-    Zap, SlidersHorizontal, FolderKanban
+    Zap, FolderKanban
 } from '@lucide/vue'
 import {
     Card,
@@ -129,13 +129,13 @@ const getTaskProgress = (task: Task) => {
                     </span>
                 </p>
             </div>
-            <div class="flex items-center gap-2">
-                <div class="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-hairline bg-surface-1 text-xs font-medium text-ink-muted">
-                    <Calendar class="w-3.5 h-3.5 text-ink-subtle" />
+            <div class="flex items-center gap-3">
+                <span class="inline-flex items-center gap-1.5 text-xs text-ink-subtle">
+                    <Calendar class="w-3.5 h-3.5" />
                     <span>{{ $t('dashboard.last_7_days') }}</span>
-                </div>
+                </span>
                 <NuxtLink to="/tasks/new">
-                    <Button variant="outline" size="sm" class="h-8 px-3 text-xs gap-1.5 cursor-pointer">
+                    <Button size="sm" class="h-8 px-3 text-xs gap-1.5 cursor-pointer">
                         <Plus class="w-3.5 h-3.5" stroke-width="2.25" />
                         <span>{{ $t('nav.new_task') }}</span>
                     </Button>
@@ -224,25 +224,23 @@ const getTaskProgress = (task: Task) => {
                         <span class="text-sm text-ink-subtle">{{ $t('dashboard.worker_active') }}</span>
                     </div>
                 </div>
-                <div class="mt-auto pt-1">
-                    <div class="flex items-center justify-between px-2.5 py-2 rounded-md bg-surface-2">
-                        <div class="flex items-center gap-1.5">
-                            <div v-if="(stats.active_workers || 0) === 0"
-                                class="w-2 h-2 rounded-full bg-amber-500 shadow-xs animate-pulse" title="No active workers"></div>
-                            <div v-else v-for="i in Math.min(6, (stats.active_workers || 0))" :key="i"
-                                class="w-2 h-2 rounded-full bg-emerald-500 shadow-xs" title="Active worker"></div>
-                        </div>
-                        <span class="text-xs text-ink-subtle">Cluster Normal</span>
+                <div class="mt-auto pt-1 flex items-center justify-between text-xs text-ink-subtle">
+                    <div class="flex items-center gap-1.5">
+                        <div v-if="(stats.active_workers || 0) === 0"
+                            class="w-2 h-2 rounded-full bg-amber-500 animate-pulse" title="No active workers"></div>
+                        <div v-else v-for="i in Math.min(6, (stats.active_workers || 0))" :key="i"
+                            class="w-2 h-2 rounded-full bg-emerald-500" title="Active worker"></div>
+                        <span>Cluster Normal</span>
                     </div>
                 </div>
             </Card>
         </div>
 
-        <!-- Recent Transcoding Section (Local Transcoding Design Style) -->
+        <!-- Recent Transcoding Section -->
         <Card class="border border-hairline shadow-xs overflow-hidden rounded-xl bg-surface-1 py-0 gap-0">
             <CardHeader class="h-11 px-5 py-0 [.border-b]:!pb-0 border-b border-hairline shrink-0 flex flex-row items-center justify-between gap-2">
                 <CardTitle class="min-w-0 truncate text-xs leading-none font-medium text-ink-muted flex items-center gap-2">
-                    <SlidersHorizontal class="w-3.5 h-3.5 text-ink-subtle shrink-0" />
+                    <Clock class="w-3.5 h-3.5 text-ink-subtle shrink-0" />
                     {{ $t('dashboard.recent_tasks') }}
                 </CardTitle>
                 <NuxtLink to="/tasks" class="text-xs font-medium text-ink-muted hover:text-ink flex items-center gap-1 transition-colors">

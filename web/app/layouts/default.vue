@@ -2,44 +2,47 @@
     <SidebarProvider>
         <!-- Sidebar -->
         <Sidebar collapsible="icon" class="border-r border-hairline bg-surface-2/60 dark:bg-surface-1">
-            <!-- Header: brand + current project scope -->
-            <SidebarHeader class="border-b border-hairline px-3 pt-3.5 pb-2.5 gap-2 group-data-[collapsible=icon]:px-2 group-data-[collapsible=icon]:items-center">
-                <NuxtLink to="/" class="flex items-center gap-2.5 min-w-0 overflow-hidden rounded-md px-1.5 py-1 hover:bg-surface-2 transition-colors group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+            <!-- Header (56px, aligned flush with the top bar) -->
+            <SidebarHeader class="h-14 border-b border-hairline px-3 flex flex-row items-center gap-1.5 group-data-[collapsible=icon]:px-2 group-data-[collapsible=icon]:justify-center">
+                <template v-if="isAuthenticated">
+                    <NuxtLink to="/" title="Lightyear"
+                        class="w-7 h-7 rounded-md bg-primary text-primary-foreground flex items-center justify-center shrink-0 hover:opacity-90 transition-opacity group-data-[collapsible=icon]:hidden">
+                        <Video class="w-3.5 h-3.5" stroke-width="2" />
+                    </NuxtLink>
+                    <span class="text-ink-tertiary/70 text-sm select-none shrink-0 group-data-[collapsible=icon]:hidden" aria-hidden="true">/</span>
+                    <ProjectSwitcher />
+                </template>
+                <NuxtLink v-else to="/" class="flex items-center gap-2.5 min-w-0 overflow-hidden rounded-md px-1 py-0.5 hover:bg-surface-2 transition-colors">
                     <div
                         class="w-6 h-6 rounded-md bg-primary text-primary-foreground flex items-center justify-center shrink-0">
                         <Video class="w-3.5 h-3.5" stroke-width="2" />
                     </div>
                     <span class="text-sm font-semibold tracking-tight text-ink truncate group-data-[collapsible=icon]:hidden">Lightyear</span>
                 </NuxtLink>
-
-                <ProjectSwitcher v-if="isAuthenticated" />
             </SidebarHeader>
 
             <!-- Navigation content -->
-            <SidebarContent class="px-3 pt-4 pb-3 gap-0">
-                <!-- Primary action -->
+            <SidebarContent class="px-2.5 pt-3.5 pb-3 gap-0">
+                <!-- Primary compose action -->
                 <div>
-                    <SidebarMenuButton as-child :tooltip="$t('nav.new_task')"
-                        class="w-full h-11 bg-primary hover:bg-primary-hover hover:text-primary-foreground text-primary-foreground rounded-lg shadow-xs border-none transition-colors gap-2 font-medium text-sm cursor-pointer justify-center group-data-[collapsible=icon]:h-9 group-data-[collapsible=icon]:w-9 group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:p-0">
+                    <SidebarMenuButton as-child :is-active="route.path === '/tasks/new'" :tooltip="$t('nav.new_task')"
+                        class="w-full h-10 bg-surface-1 hover:bg-surface-2 text-ink rounded-lg border border-hairline shadow-2xs transition-colors gap-2 px-3 font-medium text-sm cursor-pointer justify-start data-[active=true]:border-primary/40 data-[active=true]:bg-primary-soft data-[active=true]:text-primary-soft-foreground group-data-[collapsible=icon]:h-9 group-data-[collapsible=icon]:w-9 group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:justify-center">
                         <NuxtLink to="/tasks/new">
-                            <Plus class="w-4 h-4 shrink-0" stroke-width="2.25" />
+                            <Plus class="w-4 h-4 shrink-0 text-primary" stroke-width="2.25" />
                             <span class="group-data-[collapsible=icon]:hidden">{{ $t('nav.new_task') }}</span>
                         </NuxtLink>
                     </SidebarMenuButton>
                 </div>
 
                 <!-- Project-scoped pages -->
-                <SidebarGroup class="px-0 pt-5 pb-0">
-                    <SidebarGroupLabel class="px-2.5 h-6 text-[11px] font-medium uppercase tracking-wider text-ink-tertiary group-data-[collapsible=icon]:hidden">
-                        {{ $t('nav.workspace') }}
-                    </SidebarGroupLabel>
+                <SidebarGroup class="px-0 pt-3.5 pb-0">
                     <SidebarGroupContent>
-                        <SidebarMenu class="gap-1">
+                        <SidebarMenu class="gap-0.5">
                             <SidebarMenuItem v-for="item in projectNavItems" :key="item.to">
                                 <SidebarMenuButton as-child :is-active="isNavActive(item.to)"
                                     :tooltip="$t(item.label)">
                                     <NuxtLink :to="item.to"
-                                        class="w-full justify-start gap-2.5 px-2.5 h-9 text-sm font-medium rounded-lg border border-transparent transition-colors cursor-pointer flex items-center text-ink-muted hover:bg-surface-2 hover:text-ink data-[active=true]:bg-surface-1 data-[active=true]:text-ink data-[active=true]:border-hairline data-[active=true]:shadow-2xs dark:data-[active=true]:bg-surface-2 dark:data-[active=true]:border-hairline-strong">
+                                        class="w-full justify-start gap-2.5 px-2.5 h-9 text-sm font-medium rounded-md transition-colors cursor-pointer flex items-center text-ink-muted hover:bg-surface-2/80 hover:text-ink data-[active=true]:bg-surface-3/70 data-[active=true]:text-ink dark:data-[active=true]:bg-surface-2">
                                         <component :is="item.icon" class="w-4 h-4 shrink-0" stroke-width="1.75" />
                                         <span class="group-data-[collapsible=icon]:hidden">{{ $t(item.label) }}</span>
                                     </NuxtLink>
@@ -49,18 +52,17 @@
                     </SidebarGroupContent>
                 </SidebarGroup>
 
+                <SidebarSeparator class="my-3 mx-1 bg-hairline" />
+
                 <!-- Local browser sandbox (independent of the active project) -->
-                <SidebarGroup class="px-0 pt-4 pb-0">
-                    <SidebarGroupLabel class="px-2.5 h-6 text-[11px] font-medium uppercase tracking-wider text-ink-tertiary group-data-[collapsible=icon]:hidden">
-                        {{ $t('nav.local_tools') }}
-                    </SidebarGroupLabel>
+                <SidebarGroup class="p-0">
                     <SidebarGroupContent>
-                        <SidebarMenu class="gap-1">
+                        <SidebarMenu class="gap-0.5">
                             <SidebarMenuItem v-for="item in toolNavItems" :key="item.to">
                                 <SidebarMenuButton as-child :is-active="isNavActive(item.to)"
                                     :tooltip="$t(item.label)">
                                     <NuxtLink :to="item.to"
-                                        class="w-full justify-start gap-2.5 px-2.5 h-9 text-sm font-medium rounded-lg border border-transparent transition-colors cursor-pointer flex items-center text-ink-muted hover:bg-surface-2 hover:text-ink data-[active=true]:bg-surface-1 data-[active=true]:text-ink data-[active=true]:border-hairline data-[active=true]:shadow-2xs dark:data-[active=true]:bg-surface-2 dark:data-[active=true]:border-hairline-strong">
+                                        class="w-full justify-start gap-2.5 px-2.5 h-9 text-sm font-medium rounded-md transition-colors cursor-pointer flex items-center text-ink-muted hover:bg-surface-2/80 hover:text-ink data-[active=true]:bg-surface-3/70 data-[active=true]:text-ink dark:data-[active=true]:bg-surface-2">
                                         <component :is="item.icon" class="w-4 h-4 shrink-0" stroke-width="1.75" />
                                         <span class="group-data-[collapsible=icon]:hidden">{{ $t(item.label) }}</span>
                                     </NuxtLink>
@@ -224,10 +226,10 @@ import {
     SidebarContent,
     SidebarGroup,
     SidebarGroupContent,
-    SidebarGroupLabel,
     SidebarMenu,
     SidebarMenuItem,
     SidebarMenuButton,
+    SidebarSeparator,
     SidebarFooter,
     SidebarInset,
     SidebarTrigger
