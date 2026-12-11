@@ -27,7 +27,9 @@
         "local_transcode": "Lokale Transkodierung",
         "api_keys": "API-Schlüssel",
         "usage": "Nutzung",
-        "projects": "Projekte"
+        "projects": "Projekte",
+        "workspace": "Arbeitsbereich",
+        "local_tools": "Lokal"
     },
     "sidebar": {
         "tagline": "Premium Media Hub",

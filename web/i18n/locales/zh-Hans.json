@@ -27,7 +27,9 @@
         "local_transcode": "本地转码",
         "api_keys": "API 密钥",
         "usage": "用量",
-        "projects": "项目"
+        "projects": "项目",
+        "workspace": "工作区",
+        "local_tools": "本地工具"
     },
     "sidebar": {
         "tagline": "专业媒体中枢",

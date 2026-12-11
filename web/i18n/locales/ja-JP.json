@@ -27,7 +27,9 @@
         "local_transcode": "ローカル変換",
         "api_keys": "API キー",
         "usage": "使用量",
-        "projects": "プロジェクト"
+        "projects": "プロジェクト",
+        "workspace": "ワークスペース",
+        "local_tools": "ローカル"
     },
     "sidebar": {
         "tagline": "プレミアムメディアハブ",
