@@ -121,7 +121,7 @@ OAuth 只按 `(provider, provider_account_id)` 找已绑定的用户，从不按
 | :--- | :--- | :--- |
 | `POST` | `/api/tasks` | 创建任务，返回 `201` 与任务 |
 | `GET` | `/api/tasks` | [列表](#列表与分页)：`?page=1&limit=20&status=FAILED&project_id=…`；`status` 为任务状态（大小写不敏感），未知状态返回 `400 error.param.invalid`；`project_id` 只列这个项目的任务，不是自己的项目时返回 `404 error.project.not_found` |
-| `GET` | `/api/tasks/stats` | 各状态任务数、存储用量与上限（与[用量与配额](#用量与配额)的存储配额同口径；`storage_limit` 不限时为 `null`）、活跃 worker 数、近 7 天趋势 |
+| `GET` | `/api/tasks/stats` | 各状态任务数、存储用量与上限（与[用量与配额](#用量与配额)的存储配额同口径；`storage_limit` 不限时为 `null`）、活跃 worker 数、近 7 天趋势。可选 `?project_id=…`：任务数、趋势与增长率只算这个项目，存储与 worker 数不变；不是自己的项目时返回 `404 error.project.not_found` |
 | `GET` | `/api/tasks/:id` | 详情，含 jobs 及其 `source_file`、`output_file` |
 | `POST` | `/api/tasks/:id/retry` | 重试 |
 | `POST` | `/api/tasks/:id/cancel` | 取消未结束的 job |
