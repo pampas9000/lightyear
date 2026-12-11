@@ -214,7 +214,7 @@ const getTaskProgress = (task: Task) => {
                         <Cpu class="w-3.5 h-3.5 text-ink-subtle shrink-0" />
                         <span class="truncate">{{ $t('dashboard.worker_nodes') }}</span>
                     </span>
-                    <Badge variant="outline" class="shrink-0 text-[11px] font-medium border-transparent bg-surface-2 text-ink-subtle">
+                    <Badge variant="outline" class="shrink-0 text-[10px] px-1.5 py-0.5 rounded-md font-medium border-transparent bg-surface-2 text-ink-subtle">
                         WASM ENGINE
                     </Badge>
                 </div>

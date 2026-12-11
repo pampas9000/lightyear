@@ -3,29 +3,26 @@
         <!-- Sidebar -->
         <Sidebar collapsible="icon" class="border-r border-hairline bg-surface-1">
             <!-- Header -->
-            <SidebarHeader class="h-14 border-b border-hairline flex flex-row items-center px-4 group-data-[collapsible=icon]:px-2">
-                <NuxtLink to="/" class="flex items-center gap-2.5 min-w-0 overflow-hidden">
+            <SidebarHeader class="pt-3 pb-1 px-3 flex flex-row items-center group-data-[collapsible=icon]:px-2 group-data-[collapsible=icon]:justify-center">
+                <NuxtLink to="/" class="flex items-center gap-2 min-w-0 overflow-hidden rounded-md px-1 py-0.5 hover:bg-surface-2/60 transition-colors">
                     <div
-                        class="w-7 h-7 rounded-lg bg-primary text-primary-foreground flex items-center justify-center shrink-0">
-                        <Video class="w-4 h-4" stroke-width="2" />
+                        class="w-5 h-5 rounded-[5px] bg-primary text-primary-foreground flex items-center justify-center shrink-0">
+                        <Video class="w-3.5 h-3.5" stroke-width="2" />
                     </div>
-                    <div class="flex flex-col leading-none group-data-[collapsible=icon]:hidden">
-                        <h1 class="text-sm font-semibold tracking-tight text-ink truncate">Lightyear</h1>
-                        <p class="text-[11px] text-ink-subtle mt-1 truncate">{{ $t('sidebar.tagline') }}</p>
-                    </div>
+                    <span class="text-sm font-semibold tracking-tight text-ink truncate group-data-[collapsible=icon]:hidden">Lightyear</span>
                 </NuxtLink>
             </SidebarHeader>
 
             <!-- Navigation content -->
-            <SidebarContent class="py-3 gap-0">
+            <SidebarContent class="py-2 gap-0">
                 <!-- Project workspace: current project, new task, and project-scoped pages -->
-                <div class="px-2 space-y-2">
+                <div class="px-2 space-y-1.5">
                     <ProjectSwitcher v-if="isAuthenticated" />
 
-                    <SidebarMenuButton as-child size="lg"
-                        class="w-full h-8 bg-primary hover:bg-primary-hover hover:text-primary-foreground text-primary-foreground rounded-md shadow-xs border-none transition-colors gap-2 font-medium text-sm cursor-pointer justify-center group-data-[collapsible=icon]:mx-auto">
+                    <SidebarMenuButton as-child :is-active="route.path === '/tasks/new'" :tooltip="$t('nav.new_task')"
+                        class="w-full justify-start gap-2.5 px-2.5 h-8 text-sm font-medium rounded-md border border-hairline bg-surface-2/60 hover:bg-surface-2 text-ink transition-colors cursor-pointer data-[active=true]:bg-sidebar-active data-[active=true]:text-sidebar-active-foreground data-[active=true]:border-transparent group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
                         <NuxtLink to="/tasks/new">
-                            <Plus class="w-3.5 h-3.5 shrink-0" stroke-width="2.5" />
+                            <Plus class="w-4 h-4 shrink-0 text-primary" stroke-width="2.25" />
                             <span class="group-data-[collapsible=icon]:hidden">{{ $t('nav.new_task') }}</span>
                         </NuxtLink>
                     </SidebarMenuButton>
@@ -33,7 +30,7 @@
 
                 <SidebarGroup class="px-0 pt-2 pb-0">
                     <SidebarGroupContent>
-                        <SidebarMenu class="px-2 gap-1">
+                        <SidebarMenu class="px-2 gap-0.5">
                             <SidebarMenuItem v-for="item in projectNavItems" :key="item.to">
                                 <SidebarMenuButton as-child :is-active="isNavActive(item.to)"
                                     :tooltip="$t(item.label)">
@@ -48,12 +45,12 @@
                     </SidebarGroupContent>
                 </SidebarGroup>
 
-                <SidebarSeparator class="my-3 mx-2 bg-hairline" />
+                <SidebarSeparator class="my-2.5 mx-2 bg-hairline" />
 
                 <!-- Local browser sandbox (independent of the active project) -->
                 <SidebarGroup class="p-0">
                     <SidebarGroupContent>
-                        <SidebarMenu class="px-2 gap-1">
+                        <SidebarMenu class="px-2 gap-0.5">
                             <SidebarMenuItem v-for="item in toolNavItems" :key="item.to">
                                 <SidebarMenuButton as-child :is-active="isNavActive(item.to)"
                                     :tooltip="$t(item.label)">
@@ -72,8 +69,10 @@
             <!-- Footer: Settings, switchers, Profile -->
             <SidebarFooter class="border-t border-hairline p-2 gap-1">
                 <!-- Switchers -->
-                <div class="space-y-0.5 group-data-[collapsible=icon]:hidden">
-                    <LanguageSwitcher />
+                <div class="flex items-center gap-1 group-data-[collapsible=icon]:hidden">
+                    <div class="flex-1 min-w-0">
+                        <LanguageSwitcher />
+                    </div>
                     <ThemeSwitcher />
                 </div>
 
@@ -178,9 +177,20 @@
             <!-- Dynamic header at the top of main content -->
             <header
                 class="flex h-14 shrink-0 items-center gap-2 border-b border-hairline px-4 sm:px-6 bg-canvas z-20 sticky top-0 justify-between">
-                <div class="flex items-center gap-2 min-w-0">
+                <div class="flex items-center gap-1.5 min-w-0">
                     <SidebarTrigger class="-ml-1 text-ink-subtle hover:text-ink cursor-pointer" />
                     <Separator orientation="vertical" class="mx-1 !h-4" />
+                    <template v-if="isAuthenticated && current && isProjectRoute">
+                        <NuxtLink to="/overview"
+                            class="inline-flex items-center gap-1.5 px-1.5 py-1 rounded-md text-sm text-ink-muted hover:text-ink hover:bg-surface-2 transition-colors min-w-0">
+                            <span
+                                class="w-4 h-4 rounded-[4px] bg-primary-soft text-primary-soft-foreground text-[10px] font-semibold flex items-center justify-center shrink-0">
+                                {{ current.name.trim().charAt(0).toUpperCase() }}
+                            </span>
+                            <span class="truncate max-w-[160px]">{{ current.name }}</span>
+                        </NuxtLink>
+                        <span class="text-ink-tertiary text-sm select-none" aria-hidden="true">/</span>
+                    </template>
                     <span class="text-sm font-medium text-ink truncate">{{ pageTitle }}</span>
                 </div>
                 <!-- Pages teleport their toolbar actions here. -->
@@ -245,10 +255,14 @@ const { t } = useI18n()
 
 // Pages read the current project in setup, so on the server the projects
 // must be loaded before they render; the browser gets them with the page.
-const { projectsQuery } = useCurrentProject()
+const { projectsQuery, current } = useCurrentProject()
 if (import.meta.server && isAuthenticated.value) {
     await projectsQuery.suspense().catch(() => undefined)
 }
+
+const isProjectRoute = computed(() =>
+    route.path === '/overview' || route.path === '/tasks' || route.path.startsWith('/tasks/'),
+)
 
 const projectNavItems = [
     { to: '/overview', icon: LayoutDashboard, label: 'nav.overview' },

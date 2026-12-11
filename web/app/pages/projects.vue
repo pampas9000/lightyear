@@ -152,7 +152,14 @@ const copyId = async (id: string) => {
                 </div>
                 <ul v-else class="divide-y divide-hairline">
                     <li v-for="p in projects" :key="p.id" class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center gap-3">
-                        <div class="min-w-0 flex-1 space-y-1.5">
+                        <span
+                            class="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-semibold shrink-0 border"
+                            :class="p.id === currentId
+                                ? 'bg-primary-soft text-primary-soft-foreground border-primary/15'
+                                : 'bg-surface-2 text-ink-muted border-hairline'">
+                            {{ p.name.trim().charAt(0).toUpperCase() }}
+                        </span>
+                        <div class="min-w-0 flex-1 space-y-1">
                             <form v-if="editingId === p.id" class="flex items-center gap-2 max-w-sm"
                                 @submit.prevent="saveRename(p)">
                                 <Input id="project-rename" v-model="editName" maxlength="64" autocomplete="off"
@@ -178,10 +185,10 @@ const copyId = async (id: string) => {
                             </div>
                             <div class="text-xs text-ink-subtle tabular-nums flex flex-wrap items-center gap-x-2 gap-y-1">
                                 <button type="button"
-                                    class="inline-flex items-center gap-1.5 font-mono text-[11px] px-1.5 py-0.5 rounded bg-surface-2 text-ink-muted hover:text-ink transition-colors cursor-pointer whitespace-nowrap"
-                                    :title="$t('projects.copy_id')" @click="copyId(p.id)">
-                                    <span>{{ p.id }}</span>
-                                    <Check v-if="copiedId === p.id" class="w-3 h-3 shrink-0" />
+                                    class="inline-flex items-center gap-1 font-mono text-[11px] px-1.5 py-0.5 rounded bg-surface-2 text-ink-muted hover:text-ink transition-colors cursor-pointer whitespace-nowrap"
+                                    :title="`${$t('projects.copy_id')}: ${p.id}`" @click="copyId(p.id)">
+                                    <span>{{ p.id.slice(0, 8) }}…{{ p.id.slice(-4) }}</span>
+                                    <Check v-if="copiedId === p.id" class="w-3 h-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
                                     <Copy v-else class="w-3 h-3 shrink-0" />
                                 </button>
                                 <span class="whitespace-nowrap">{{ $t('api_keys.created_at', { date: formatDate(p.created_at) }) }}</span>
