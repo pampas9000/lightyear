@@ -369,6 +369,8 @@
         "switch_to": "Projekt wechseln",
         "new_project": "Neues Projekt",
         "manage": "Projekte verwalten",
-        "create_switches": "Danach arbeitest du im neuen Projekt."
+        "create_switches": "Danach arbeitest du im neuen Projekt.",
+        "current_badge": "Aktuell",
+        "use_project": "Wechseln"
     }
 }

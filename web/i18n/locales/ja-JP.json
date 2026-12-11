@@ -369,6 +369,8 @@
         "switch_to": "プロジェクトを切り替え",
         "new_project": "新しいプロジェクト",
         "manage": "プロジェクトを管理",
-        "create_switches": "作成すると新しいプロジェクトに切り替わります。"
+        "create_switches": "作成すると新しいプロジェクトに切り替わります。",
+        "current_badge": "現在",
+        "use_project": "切り替え"
     }
 }

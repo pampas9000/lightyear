@@ -369,6 +369,8 @@
         "switch_to": "切換專案",
         "new_project": "新增專案",
         "manage": "管理專案",
-        "create_switches": "建立後會切換到新專案。"
+        "create_switches": "建立後會切換到新專案。",
+        "current_badge": "目前",
+        "use_project": "切換"
     }
 }

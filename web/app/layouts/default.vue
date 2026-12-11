@@ -17,14 +17,13 @@
             </SidebarHeader>
 
             <!-- Navigation content -->
-            <SidebarContent class="py-3">
-                <!-- The current project scopes the pages below it. -->
-                <ProjectSwitcher v-if="isAuthenticated" />
+            <SidebarContent class="py-3 gap-0">
+                <!-- Project workspace: current project, new task, and project-scoped pages -->
+                <div class="px-2 space-y-2">
+                    <ProjectSwitcher v-if="isAuthenticated" />
 
-                <!-- Action button (New Task) -->
-                <div class="px-2 mb-3">
                     <SidebarMenuButton as-child size="lg"
-                        class="w-full h-8 bg-primary hover:bg-primary-hover hover:text-primary-foreground text-primary-foreground rounded-md shadow-xs border-none transition-colors gap-2 font-medium text-sm cursor-pointer justify-center">
+                        class="w-full h-8 bg-primary hover:bg-primary-hover hover:text-primary-foreground text-primary-foreground rounded-md shadow-xs border-none transition-colors gap-2 font-medium text-sm cursor-pointer justify-center group-data-[collapsible=icon]:mx-auto">
                         <NuxtLink to="/tasks/new">
                             <Plus class="w-3.5 h-3.5 shrink-0" stroke-width="2.5" />
                             <span class="group-data-[collapsible=icon]:hidden">{{ $t('nav.new_task') }}</span>
@@ -32,12 +31,31 @@
                     </SidebarMenuButton>
                 </div>
 
-                <!-- Main Menu Group -->
+                <SidebarGroup class="px-0 pt-2 pb-0">
+                    <SidebarGroupContent>
+                        <SidebarMenu class="px-2 gap-1">
+                            <SidebarMenuItem v-for="item in projectNavItems" :key="item.to">
+                                <SidebarMenuButton as-child :is-active="isNavActive(item.to)"
+                                    :tooltip="$t(item.label)">
+                                    <NuxtLink :to="item.to"
+                                        class="w-full justify-start gap-2.5 px-2.5 h-8 text-sm font-medium rounded-md transition-colors cursor-pointer flex items-center text-ink-muted hover:bg-surface-2 hover:text-ink data-[active=true]:bg-sidebar-active data-[active=true]:text-sidebar-active-foreground data-[active=true]:hover:bg-sidebar-active data-[active=true]:hover:text-sidebar-active-foreground">
+                                        <component :is="item.icon" class="w-4 h-4 shrink-0" stroke-width="1.75" />
+                                        <span class="group-data-[collapsible=icon]:hidden">{{ $t(item.label) }}</span>
+                                    </NuxtLink>
+                                </SidebarMenuButton>
+                            </SidebarMenuItem>
+                        </SidebarMenu>
+                    </SidebarGroupContent>
+                </SidebarGroup>
+
+                <SidebarSeparator class="my-3 mx-2 bg-hairline" />
+
+                <!-- Local browser sandbox (independent of the active project) -->
                 <SidebarGroup class="p-0">
                     <SidebarGroupContent>
                         <SidebarMenu class="px-2 gap-1">
-                            <SidebarMenuItem v-for="item in navItems" :key="item.to">
-                                <SidebarMenuButton as-child :is-active="$route.path === item.to"
+                            <SidebarMenuItem v-for="item in toolNavItems" :key="item.to">
+                                <SidebarMenuButton as-child :is-active="isNavActive(item.to)"
                                     :tooltip="$t(item.label)">
                                     <NuxtLink :to="item.to"
                                         class="w-full justify-start gap-2.5 px-2.5 h-8 text-sm font-medium rounded-md transition-colors cursor-pointer flex items-center text-ink-muted hover:bg-surface-2 hover:text-ink data-[active=true]:bg-sidebar-active data-[active=true]:text-sidebar-active-foreground data-[active=true]:hover:bg-sidebar-active data-[active=true]:hover:text-sidebar-active-foreground">
@@ -214,6 +232,7 @@ import {
     SidebarMenu,
     SidebarMenuItem,
     SidebarMenuButton,
+    SidebarSeparator,
     SidebarFooter,
     SidebarInset,
     SidebarTrigger
@@ -231,11 +250,23 @@ if (import.meta.server && isAuthenticated.value) {
     await projectsQuery.suspense().catch(() => undefined)
 }
 
-const navItems = [
-    { to: '/', icon: Zap, label: 'nav.local_transcode' },
+const projectNavItems = [
     { to: '/overview', icon: LayoutDashboard, label: 'nav.overview' },
     { to: '/tasks', icon: ListTodo, label: 'nav.tasks' },
 ]
+
+const toolNavItems = [
+    { to: '/', icon: Zap, label: 'nav.local_transcode' },
+]
+
+const navItems = [...projectNavItems, ...toolNavItems]
+
+const isNavActive = (to: string) => {
+    if (to === '/tasks') {
+        return route.path === '/tasks' || (route.path.startsWith('/tasks/') && route.path !== '/tasks/new')
+    }
+    return route.path === to
+}
 
 const pageTitle = computed(() => {
     if (route.path === '/tasks/new') return t('nav.new_task')

@@ -201,22 +201,26 @@ const getMediaFlow = (task: Task) => {
 </script>
 
 <template>
-    <div class="w-full max-w-7xl mx-auto space-y-5 pb-12 font-sans">
-        <!-- Top Header Bar (WASM Local Transcoding Sandbox Style) -->
+    <div class="w-full space-y-5 pb-12 font-sans">
+        <!-- Top Header Bar -->
         <header class="flex flex-wrap items-center justify-between gap-4">
-            <div>
+            <div class="min-w-0">
                 <h1 class="text-xl font-semibold tracking-tight text-ink">{{ $t('dashboard.title') }}</h1>
-                <p class="mt-1 text-sm text-ink-subtle tabular-nums">
-                    <span v-if="current" class="inline-flex items-center gap-1 text-ink-muted font-medium">
-                        <FolderKanban class="w-3.5 h-3.5" />{{ current.name }}
-                    </span>
-                    <span v-if="current" class="mx-1.5">·</span>{{ totalTasks }} {{ $t('nav.tasks') }}
+                <p class="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-subtle tabular-nums">
+                    <template v-if="current">
+                        <span class="inline-flex items-center gap-1.5 text-ink-muted font-medium">
+                            <FolderKanban class="w-3.5 h-3.5 text-ink-subtle shrink-0" />
+                            <span>{{ current.name }}</span>
+                        </span>
+                        <span aria-hidden="true">·</span>
+                    </template>
+                    <span>{{ totalTasks }} {{ $t('nav.tasks') }}</span>
                 </p>
                 <p class="mt-0.5 text-xs text-ink-subtle">{{ $t('tasks.records_note') }}</p>
             </div>
             <div class="flex items-center gap-2">
-                <NuxtLink  to="/tasks/new">
-                    <Button size="sm" class="h-8 px-3 text-xs gap-1.5 cursor-pointer">
+                <NuxtLink to="/tasks/new">
+                    <Button variant="outline" size="sm" class="h-8 px-3 text-xs gap-1.5 cursor-pointer">
                         <Plus class="w-3.5 h-3.5" stroke-width="2.25" />
                         <span>{{ $t('nav.new_task') }}</span>
                     </Button>
@@ -410,7 +414,7 @@ const getMediaFlow = (task: Task) => {
                 <p class="text-xs text-ink-subtle max-w-xs mx-auto mb-4">
                     {{ $t('dashboard.no_tasks_desc') }}
                 </p>
-                <NuxtLink  to="/tasks/new">
+                <NuxtLink to="/tasks/new">
                     <Button size="sm" class="bg-primary hover:bg-primary-hover text-primary-foreground font-semibold px-4 h-8 text-xs rounded-lg transition-all cursor-pointer shadow-xs">
                         {{ $t('dashboard.create_first') }}
                     </Button>

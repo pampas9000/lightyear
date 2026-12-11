@@ -1,12 +1,12 @@
 <template>
-    <div class="px-2 mb-2">
+    <div>
         <DropdownMenu>
             <DropdownMenuTrigger as-child>
                 <SidebarMenuButton
-                    class="group w-full h-9 flex items-center gap-2.5 px-2.5 rounded-md border border-hairline bg-surface-1 text-ink hover:bg-surface-2 data-[state=open]:bg-surface-2 transition-colors cursor-pointer group-data-[collapsible=icon]:border-transparent"
+                    class="group w-full h-11 flex items-center gap-2.5 px-2.5 py-1.5 rounded-md border border-hairline bg-surface-1 text-ink hover:bg-surface-2 data-[state=open]:bg-surface-2 transition-colors cursor-pointer group-data-[collapsible=icon]:h-8 group-data-[collapsible=icon]:w-8 group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:border-transparent"
                     :tooltip="tooltip">
                     <FolderKanban class="w-4 h-4 shrink-0 text-ink-subtle" stroke-width="1.75" />
-                    <span class="flex flex-col min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
+                    <span class="flex flex-col min-w-0 flex-1 text-left leading-tight gap-0.5 group-data-[collapsible=icon]:hidden">
                         <span class="text-[10px] font-medium uppercase tracking-wide text-ink-subtle">{{ $t('projects.current_label') }}</span>
                         <span class="text-sm font-medium truncate">{{ current?.name ?? '' }}</span>
                     </span>

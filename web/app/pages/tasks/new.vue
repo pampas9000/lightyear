@@ -272,20 +272,20 @@ const handleDrop = (e: DragEvent) => {
 </script>
 
 <template>
-    <div class="max-w-3xl mx-auto w-full px-4 sm:px-6 lg:px-8 space-y-8 py-8 pb-24">
+    <div class="max-w-3xl mx-auto w-full space-y-6 pb-16">
         <!-- Header -->
-        <div class="flex flex-col gap-1">
+        <header class="flex flex-col gap-1">
             <h1 class="text-xl font-semibold tracking-tight text-ink font-sans">
                 {{ $t("new_task.title") }}
             </h1>
-            <p class="text-xs text-ink-subtle font-medium">
+            <p class="text-sm text-ink-subtle">
                 {{ $t("new_task.subtitle") }}
             </p>
-            <p v-if="current" class="mt-2 inline-flex items-center gap-1.5 text-xs text-ink-muted">
-                <FolderKanban class="w-3.5 h-3.5 text-ink-subtle" />
-                {{ $t("new_task.project_hint", { name: current.name }) }}
+            <p v-if="current" class="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+                <FolderKanban class="w-3.5 h-3.5 text-ink-subtle shrink-0" />
+                <span>{{ $t("new_task.project_hint", { name: current.name }) }}</span>
             </p>
-        </div>
+        </header>
 
         <div class="grid gap-6">
             <!-- Parameters Card -->

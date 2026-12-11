@@ -110,29 +110,32 @@ const getTaskProgress = (task: Task) => {
 </script>
 
 <template>
-    <div class="w-full max-w-7xl mx-auto space-y-6 pb-12 font-sans">
+    <div class="w-full space-y-6 pb-12 font-sans">
         <!-- Dashboard Top Header Bar (WASM Local Transcode Style) -->
         <header class="flex flex-wrap items-center justify-between gap-4">
-            <div>
+            <div class="min-w-0">
                 <h1 class="text-xl font-semibold tracking-tight text-ink">{{ $t('nav.overview') }}</h1>
-                <p class="mt-1 flex items-center gap-2 text-sm text-ink-subtle">
+                <p class="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-subtle">
                     <template v-if="current">
-                        <span class="inline-flex items-center gap-1 text-ink-muted font-medium">
-                            <FolderKanban class="w-3.5 h-3.5" />{{ current.name }}
+                        <span class="inline-flex items-center gap-1.5 text-ink-muted font-medium">
+                            <FolderKanban class="w-3.5 h-3.5 text-ink-subtle shrink-0" />
+                            <span>{{ current.name }}</span>
                         </span>
-                        <span>·</span>
+                        <span aria-hidden="true">·</span>
                     </template>
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                    {{ $t('dashboard.all_operational') }}
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                        {{ $t('dashboard.all_operational') }}
+                    </span>
                 </p>
             </div>
             <div class="flex items-center gap-2">
-                <Button variant="outline" size="sm" class="h-8 px-3 text-xs gap-1.5 cursor-pointer">
+                <div class="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-hairline bg-surface-1 text-xs font-medium text-ink-muted">
                     <Calendar class="w-3.5 h-3.5 text-ink-subtle" />
                     <span>{{ $t('dashboard.last_7_days') }}</span>
-                </Button>
+                </div>
                 <NuxtLink to="/tasks/new">
-                    <Button size="sm" class="h-8 px-3 text-xs gap-1.5 cursor-pointer">
+                    <Button variant="outline" size="sm" class="h-8 px-3 text-xs gap-1.5 cursor-pointer">
                         <Plus class="w-3.5 h-3.5" stroke-width="2.25" />
                         <span>{{ $t('nav.new_task') }}</span>
                     </Button>
@@ -140,32 +143,32 @@ const getTaskProgress = (task: Task) => {
             </div>
         </header>
 
-        <!-- High Information Density Stats Cards (Local Transcoding Design) -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- High Information Density Stats Cards -->
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4">
             <!-- Total Tasks Card -->
-            <Card class="border border-hairline shadow-xs bg-surface-1 rounded-xl p-4 flex flex-col justify-between ">
-                <div class="flex items-center justify-between">
-                    <span class="text-xs font-medium text-ink-muted flex items-center gap-1.5">
-                        <RotateCcw class="w-3.5 h-3.5 text-ink-subtle" />
-                        {{ $t('dashboard.total_tasks') }}
+            <Card class="border border-hairline shadow-xs bg-surface-1 rounded-xl p-5 gap-4 flex flex-col [container-type:inline-size]">
+                <div class="flex items-center justify-between gap-2 min-w-0">
+                    <span class="text-xs font-medium text-ink-muted flex items-center gap-1.5 min-w-0">
+                        <RotateCcw class="w-3.5 h-3.5 text-ink-subtle shrink-0" />
+                        <span class="truncate">{{ $t('dashboard.total_tasks') }}</span>
                     </span>
                     <Badge variant="secondary"
                         :class="[
                             (stats.growth_rate || 0) >= 0 
                                 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' 
                                 : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20',
-                            'border-transparent font-medium text-[11px] tabular-nums py-0.5 px-1.5 rounded-md'
+                            'shrink-0 border-transparent font-medium text-[11px] tabular-nums py-0.5 px-1.5 rounded-md'
                         ]">
                         {{ (stats.growth_rate || 0) >= 0 ? '+' : '' }}{{ stats.growth_rate !== undefined ? stats.growth_rate.toFixed(0) : '0' }}%
                     </Badge>
                 </div>
-                <div class="mt-4 flex items-baseline justify-between">
+                <div class="flex items-baseline justify-between">
                     <span class="text-3xl font-semibold tracking-tight text-ink leading-none tabular-nums">
                         {{ stats.COMPLETED + stats.PROCESSING + stats.PENDING + stats.FAILED + (stats.PARTIALLY_FAILED || 0) }}
                     </span>
                 </div>
                 <!-- Mini Activity Chart -->
-                <div class="mt-5 flex items-end gap-1 h-8">
+                <div class="mt-auto pt-1 flex items-end gap-1 h-9">
                     <div v-for="(count, idx) in stats.daily_chart || [0, 0, 0, 0, 0, 0, 0]" :key="idx"
                         class="flex-1 bg-primary/25 hover:bg-primary rounded-[3px] transition-colors"
                         :style="{ height: `${Math.max(15, (count / maxDailyCount) * 100)}%` }"
@@ -174,25 +177,25 @@ const getTaskProgress = (task: Task) => {
             </Card>
 
             <!-- Storage Usage Card -->
-            <Card class="border border-hairline shadow-xs bg-surface-1 rounded-xl p-4 flex flex-col justify-between ">
-                <div class="flex items-center justify-between">
-                    <span class="text-xs font-medium text-ink-muted flex items-center gap-1.5">
-                        <Database class="w-3.5 h-3.5 text-ink-subtle" />
-                        {{ $t('dashboard.storage_usage') }}
+            <Card class="border border-hairline shadow-xs bg-surface-1 rounded-xl p-5 gap-4 flex flex-col [container-type:inline-size]">
+                <div class="flex items-center justify-between gap-2 min-w-0">
+                    <span class="text-xs font-medium text-ink-muted flex items-center gap-1.5 min-w-0">
+                        <Database class="w-3.5 h-3.5 text-ink-subtle shrink-0" />
+                        <span class="truncate">{{ $t('dashboard.storage_usage') }}</span>
                     </span>
-                    <Badge v-if="storageLimitInfo" variant="outline" class="text-[11px] font-medium border-transparent bg-surface-2 text-ink-subtle">
+                    <Badge v-if="storageLimitInfo" variant="outline" class="shrink-0 text-[11px] font-medium border-transparent bg-surface-2 text-ink-subtle">
                         {{ $t('dashboard.storage_percent_used', { n: storagePercentage }) }}
                     </Badge>
                 </div>
-                <div class="mt-4 flex items-baseline justify-between">
-                    <div class="flex items-baseline gap-1.5">
+                <div class="flex items-baseline justify-between">
+                    <div class="flex items-baseline gap-1.5 min-w-0">
                         <span class="text-3xl font-semibold tracking-tight text-ink leading-none tabular-nums">{{ storageUsedInfo.value }}</span>
-                        <span v-if="storageLimitInfo" class="text-sm text-ink-subtle">{{ storageUsedInfo.unit }} / {{ storageLimitInfo.value }} {{ storageLimitInfo.unit }}</span>
-                        <span v-else-if="storageUnlimited" class="text-sm text-ink-subtle">{{ storageUsedInfo.unit }} · {{ $t('usage.unlimited') }}</span>
+                        <span v-if="storageLimitInfo" class="text-sm text-ink-subtle truncate">{{ storageUsedInfo.unit }} / {{ storageLimitInfo.value }} {{ storageLimitInfo.unit }}</span>
+                        <span v-else-if="storageUnlimited" class="text-sm text-ink-subtle truncate">{{ storageUsedInfo.unit }} · {{ $t('usage.unlimited') }}</span>
                         <span v-else class="text-sm text-ink-subtle">{{ storageUsedInfo.unit }}</span>
                     </div>
                 </div>
-                <div v-if="!storageUnlimited" class="mt-4 space-y-1.5">
+                <div v-if="!storageUnlimited" class="mt-auto pt-1 space-y-1.5">
                     <div class="w-full h-1.5 bg-surface-3 rounded-full overflow-hidden" role="progressbar"
                         :aria-valuenow="storagePercentage" aria-valuemin="0" aria-valuemax="100" :aria-label="$t('dashboard.storage_usage')">
                         <div class="h-full bg-primary rounded-full transition-all duration-500" :style="{ width: `${storagePercentage}%` }"></div>
@@ -205,30 +208,32 @@ const getTaskProgress = (task: Task) => {
             </Card>
 
             <!-- Worker Nodes Card -->
-            <Card class="border border-hairline shadow-xs bg-surface-1 rounded-xl p-4 flex flex-col justify-between ">
-                <div class="flex items-center justify-between">
-                    <span class="text-xs font-medium text-ink-muted flex items-center gap-1.5">
-                        <Cpu class="w-3.5 h-3.5 text-ink-subtle" />
-                        {{ $t('dashboard.worker_nodes') }}
+            <Card class="border border-hairline shadow-xs bg-surface-1 rounded-xl p-5 gap-4 flex flex-col [container-type:inline-size]">
+                <div class="flex items-center justify-between gap-2 min-w-0">
+                    <span class="text-xs font-medium text-ink-muted flex items-center gap-1.5 min-w-0">
+                        <Cpu class="w-3.5 h-3.5 text-ink-subtle shrink-0" />
+                        <span class="truncate">{{ $t('dashboard.worker_nodes') }}</span>
                     </span>
-                    <Badge variant="outline" class="text-[11px] font-medium border-transparent bg-surface-2 text-ink-subtle">
+                    <Badge variant="outline" class="shrink-0 text-[11px] font-medium border-transparent bg-surface-2 text-ink-subtle">
                         WASM ENGINE
                     </Badge>
                 </div>
-                <div class="mt-4 flex items-baseline justify-between">
+                <div class="flex items-baseline justify-between">
                     <div class="flex items-baseline gap-2">
                         <span class="text-3xl font-semibold tracking-tight text-ink leading-none tabular-nums">{{ stats.active_workers || 0 }}</span>
                         <span class="text-sm text-ink-subtle">{{ $t('dashboard.worker_active') }}</span>
                     </div>
                 </div>
-                <div class="mt-5 flex items-center justify-between px-2.5 py-2 rounded-md bg-surface-2">
-                    <div class="flex items-center gap-1.5">
-                        <div v-if="(stats.active_workers || 0) === 0"
-                            class="w-2 h-2 rounded-full bg-amber-500 shadow-xs animate-pulse" title="No active workers"></div>
-                        <div v-else v-for="i in Math.min(6, (stats.active_workers || 0))" :key="i"
-                            class="w-2 h-2 rounded-full bg-emerald-500 shadow-xs" title="Active worker"></div>
+                <div class="mt-auto pt-1">
+                    <div class="flex items-center justify-between px-2.5 py-2 rounded-md bg-surface-2">
+                        <div class="flex items-center gap-1.5">
+                            <div v-if="(stats.active_workers || 0) === 0"
+                                class="w-2 h-2 rounded-full bg-amber-500 shadow-xs animate-pulse" title="No active workers"></div>
+                            <div v-else v-for="i in Math.min(6, (stats.active_workers || 0))" :key="i"
+                                class="w-2 h-2 rounded-full bg-emerald-500 shadow-xs" title="Active worker"></div>
+                        </div>
+                        <span class="text-xs text-ink-subtle">Cluster Normal</span>
                     </div>
-                    <span class="text-xs text-ink-subtle">Cluster Normal</span>
                 </div>
             </Card>
         </div>

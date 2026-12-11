@@ -369,6 +369,8 @@
         "switch_to": "切换项目",
         "new_project": "新建项目",
         "manage": "管理项目",
-        "create_switches": "创建后会切换到新项目。"
+        "create_switches": "创建后会切换到新项目。",
+        "current_badge": "当前",
+        "use_project": "切换"
     }
 }

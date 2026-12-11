@@ -129,25 +129,21 @@ const copyId = async (id: string) => {
 
         <template v-else>
             <!-- Create -->
-            <form class="rounded-xl border border-hairline bg-surface-1 p-5 space-y-4" @submit.prevent="createProject">
-                <h2 class="text-sm font-semibold text-ink">{{ $t('projects.create_title') }}</h2>
-                <div class="flex flex-col sm:flex-row gap-2 sm:items-end">
-                    <div class="space-y-1.5 w-full max-w-sm">
-                        <Label for="project-name" class="text-xs font-medium text-ink">{{ $t('projects.name_label') }}</Label>
-                        <Input id="project-name" v-model="newName" maxlength="64" autocomplete="off"
-                            :placeholder="$t('projects.name_placeholder')" class="h-8 text-sm" />
-                    </div>
-                    <Button type="submit" size="sm" class="h-8 gap-1.5 cursor-pointer shrink-0" :disabled="!canCreate">
-                        <Loader2 v-if="creating" class="w-3.5 h-3.5 animate-spin" />
-                        <Plus v-else class="w-3.5 h-3.5" stroke-width="2.25" />
-                        {{ $t('projects.create_button') }}
-                    </Button>
-                </div>
+            <form class="rounded-xl border border-hairline bg-surface-1 p-4 flex flex-col sm:flex-row sm:items-center gap-2.5"
+                @submit.prevent="createProject">
+                <Label for="project-name" class="sr-only">{{ $t('projects.name_label') }}</Label>
+                <Input id="project-name" v-model="newName" maxlength="64" autocomplete="off"
+                    :placeholder="$t('projects.name_placeholder')" class="h-9 text-sm flex-1 max-w-md" />
+                <Button type="submit" size="sm" class="h-9 px-3.5 gap-1.5 cursor-pointer shrink-0 sm:ml-auto" :disabled="!canCreate">
+                    <Loader2 v-if="creating" class="w-3.5 h-3.5 animate-spin" />
+                    <Plus v-else class="w-3.5 h-3.5" stroke-width="2.25" />
+                    {{ $t('projects.create_button') }}
+                </Button>
             </form>
 
             <!-- List -->
             <section class="rounded-xl border border-hairline bg-surface-1 overflow-hidden">
-                <div class="px-5 py-3 border-b border-hairline">
+                <div class="px-5 py-3.5 border-b border-hairline">
                     <h2 class="text-sm font-semibold text-ink">{{ $t('projects.list_title') }}</h2>
                     <p class="mt-0.5 text-xs text-ink-subtle">{{ $t('projects.delete_rule') }}</p>
                 </div>
@@ -155,8 +151,8 @@ const copyId = async (id: string) => {
                     <Loader2 class="h-5 w-5 text-primary animate-spin" />
                 </div>
                 <ul v-else class="divide-y divide-hairline">
-                    <li v-for="p in projects" :key="p.id" class="px-5 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
-                        <div class="min-w-0 flex-1 space-y-1">
+                    <li v-for="p in projects" :key="p.id" class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center gap-3">
+                        <div class="min-w-0 flex-1 space-y-1.5">
                             <form v-if="editingId === p.id" class="flex items-center gap-2 max-w-sm"
                                 @submit.prevent="saveRename(p)">
                                 <Input id="project-rename" v-model="editName" maxlength="64" autocomplete="off"
@@ -175,19 +171,28 @@ const copyId = async (id: string) => {
                             <div v-else class="flex flex-wrap items-center gap-2">
                                 <span class="text-sm font-medium text-ink truncate">{{ p.name }}</span>
                                 <Badge v-if="p.is_default" variant="secondary" class="text-[11px]">{{ $t('projects.default_badge') }}</Badge>
+                                <Badge v-if="p.id === currentId" variant="secondary"
+                                    class="text-[11px] bg-primary-soft text-primary-soft-foreground border-transparent">
+                                    {{ $t('projects.current_badge') }}
+                                </Badge>
                             </div>
-                            <p class="text-xs text-ink-subtle tabular-nums flex flex-wrap items-center gap-x-1.5">
-                                <button type="button" class="inline-flex items-center gap-1 font-mono hover:text-ink cursor-pointer"
+                            <div class="text-xs text-ink-subtle tabular-nums flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <button type="button"
+                                    class="inline-flex items-center gap-1.5 font-mono text-[11px] px-1.5 py-0.5 rounded bg-surface-2 text-ink-muted hover:text-ink transition-colors cursor-pointer whitespace-nowrap"
                                     :title="$t('projects.copy_id')" @click="copyId(p.id)">
-                                    {{ p.id }}
-                                    <Check v-if="copiedId === p.id" class="w-3 h-3" />
-                                    <Copy v-else class="w-3 h-3" />
+                                    <span>{{ p.id }}</span>
+                                    <Check v-if="copiedId === p.id" class="w-3 h-3 shrink-0" />
+                                    <Copy v-else class="w-3 h-3 shrink-0" />
                                 </button>
-                                <span>·</span>
-                                <span>{{ $t('api_keys.created_at', { date: formatDate(p.created_at) }) }}</span>
-                            </p>
+                                <span class="whitespace-nowrap">{{ $t('api_keys.created_at', { date: formatDate(p.created_at) }) }}</span>
+                            </div>
                         </div>
-                        <div v-if="editingId !== p.id" class="flex gap-2 shrink-0">
+                        <div v-if="editingId !== p.id" class="flex flex-wrap items-center gap-2 shrink-0">
+                            <Button v-if="p.id !== currentId" size="sm" variant="ghost"
+                                class="h-8 px-2.5 text-xs cursor-pointer text-ink-muted hover:text-ink"
+                                @click="select(p.id)">
+                                {{ $t('projects.use_project') }}
+                            </Button>
                             <Button size="sm" variant="outline" class="h-8 gap-1.5 cursor-pointer" @click="startRename(p)">
                                 <Pencil class="w-3.5 h-3.5" />
                                 {{ $t('projects.rename') }}
