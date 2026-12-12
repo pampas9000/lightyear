@@ -140,3 +140,35 @@ func TestListTasksByProject(t *testing.T) {
 		t.Fatalf("someone else's project: %v", err)
 	}
 }
+
+// Stats count the tasks of one project when asked; storage stays per user.
+func TestStatsByProject(t *testing.T) {
+	db := testutil.OpenDatabase(t)
+	s := NewService(db, nil)
+	owner := uuid.New()
+	file := uploadedFile(t, db, owner)
+	other, _ := project.NewService(db).Create(t.Context(), owner, "other")
+	for _, p := range []*uuid.UUID{nil, nil, &other.ID} {
+		if _, err := s.CreateTask(t.Context(), CreateTaskInput{OwnerID: owner, Source: models.TaskSourceWeb, ProjectID: p,
+			Items: []TaskItemInput{{URL: "https://example.com/a.jpg"}}, Options: avif(70)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	total := func(st *StatsResponse) int {
+		return st.Pending + st.Processing + st.Completed + st.Failed + st.PartiallyFailed
+	}
+	all, err := s.GetStats(t.Context(), owner, nil)
+	if err != nil || total(all) != 3 || all.DailyChart[6] != 3 {
+		t.Fatalf("all: %+v %v", all, err)
+	}
+	one, err := s.GetStats(t.Context(), owner, &other.ID)
+	if err != nil || total(one) != 1 || one.DailyChart[6] != 1 {
+		t.Fatalf("one project: %+v %v", one, err)
+	}
+	if one.StorageUsed != all.StorageUsed || one.StorageUsed < file.Size {
+		t.Errorf("storage: %d in the project, %d in all; want the user's %d+", one.StorageUsed, all.StorageUsed, file.Size)
+	}
+	if _, err := s.GetStats(t.Context(), uuid.New(), &other.ID); !errors.Is(err, project.ErrNotFound) {
+		t.Fatalf("someone else's project: %v", err)
+	}
+}

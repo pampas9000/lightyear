@@ -14,10 +14,14 @@ export const TASK_POLL_MS = 2000;
 /** PENDING and PROCESSING tasks still change; the others are final. */
 export const isTaskActive = (status: string | undefined) => status === "PENDING" || status === "PROCESSING";
 
-/** One page of the signed-in user's tasks, newest first. */
-export const useTaskList = (params: MaybeRefOrGetter<TaskListParams>) => {
+/**
+ * One page of the signed-in user's tasks, newest first. `ready` holds the
+ * fetch back, e.g. until the project it filters by is known.
+ */
+export const useTaskList = (params: MaybeRefOrGetter<TaskListParams>, ready: MaybeRefOrGetter<boolean> = true) => {
     const api = useApi();
     const { isAuthenticated } = useAuth();
+    const enabled = computed(() => isAuthenticated.value && toValue(ready));
     const query = useQuery({
         queryKey: computed(() => queryKeys.tasks.list(toValue(params))),
         queryFn: async () => {
@@ -27,24 +31,29 @@ export const useTaskList = (params: MaybeRefOrGetter<TaskListParams>) => {
             });
             return res.data;
         },
-        enabled: isAuthenticated,
+        enabled,
         // Keep the previous page on screen (and its total) while the next loads.
         placeholderData: keepPreviousData,
     });
-    prefetchOnServer(query, isAuthenticated);
+    prefetchOnServer(query, enabled);
     return query;
 };
 
-/** Task counts, storage and the 7-day chart for the overview. */
-export const useTaskStats = () => {
+/**
+ * Task counts and the 7-day chart of one project, and the user's storage,
+ * for the overview. Waits until the project is known.
+ */
+export const useTaskStats = (projectId: MaybeRefOrGetter<string | undefined>) => {
     const api = useApi();
     const { isAuthenticated } = useAuth();
+    const enabled = computed(() => isAuthenticated.value && !!toValue(projectId));
     const query = useQuery({
-        queryKey: queryKeys.tasks.stats(),
-        queryFn: async () => (await api<ApiResponse<TaskStats>>("/tasks/stats")).data,
-        enabled: isAuthenticated,
+        queryKey: computed(() => queryKeys.tasks.stats(toValue(projectId))),
+        queryFn: async () =>
+            (await api<ApiResponse<TaskStats>>("/tasks/stats", { query: { project_id: toValue(projectId) } })).data,
+        enabled,
     });
-    prefetchOnServer(query, isAuthenticated);
+    prefetchOnServer(query, enabled);
     return query;
 };
 

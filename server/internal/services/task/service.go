@@ -779,14 +779,29 @@ type StatsResponse struct {
 	GrowthRate    float64 `json:"growth_rate"`
 }
 
-// GetStats summarizes the owner's tasks, storage and the active workers.
-func (s *Service) GetStats(ctx context.Context, ownerID uuid.UUID) (*StatsResponse, error) {
+// GetStats summarizes the owner's tasks (in one project when projectID is
+// set), storage and the active workers.
+func (s *Service) GetStats(ctx context.Context, ownerID uuid.UUID, projectID *uuid.UUID) (*StatsResponse, error) {
+	if projectID != nil {
+		if err := project.Exists(s.db.WithContext(ctx), ownerID, *projectID); err != nil {
+			return nil, err
+		}
+	}
+	// The task counts and the trend cover one project when projectID is
+	// set; storage and workers are per user and global.
+	tasks := func() *gorm.DB {
+		q := s.db.WithContext(ctx).Model(&models.Task{}).Where("owner_id = ?", ownerID)
+		if projectID != nil {
+			q = q.Where("project_id = ?", *projectID)
+		}
+		return q
+	}
 	var results []struct {
 		Status string `gorm:"column:status"`
 		Count  int    `gorm:"column:count"`
 	}
-	if err := s.db.WithContext(ctx).Model(&models.Task{}).
-		Select("status, count(id) as count").Where("owner_id = ?", ownerID).
+	if err := tasks().
+		Select("status, count(id) as count").
 		Group("status").Scan(&results).Error; err != nil {
 		return nil, err
 	}
@@ -837,9 +852,9 @@ func (s *Service) GetStats(ctx context.Context, ownerID uuid.UUID) (*StatsRespon
 		Date  time.Time `gorm:"column:date"`
 		Count int       `gorm:"column:count"`
 	}
-	if err := s.db.WithContext(ctx).Model(&models.Task{}).
+	if err := tasks().
 		Select("date_trunc('day', created_at) as date, count(id) as count").
-		Where("owner_id = ? AND created_at >= now() - interval '7 days'", ownerID).
+		Where("created_at >= now() - interval '7 days'").
 		Group("date_trunc('day', created_at)").Order("date_trunc('day', created_at) ASC").
 		Scan(&dailyCounts).Error; err != nil {
 		slog.Error("failed to query daily task volume", "owner_id", ownerID, "error", err)
@@ -855,10 +870,8 @@ func (s *Service) GetStats(ctx context.Context, ownerID uuid.UUID) (*StatsRespon
 	}
 
 	var thisWeek, prevWeek int64
-	s.db.WithContext(ctx).Model(&models.Task{}).
-		Where("owner_id = ? AND created_at >= now() - interval '7 days'", ownerID).Count(&thisWeek)
-	s.db.WithContext(ctx).Model(&models.Task{}).
-		Where("owner_id = ? AND created_at >= now() - interval '14 days' AND created_at < now() - interval '7 days'", ownerID).
+	tasks().Where("created_at >= now() - interval '7 days'").Count(&thisWeek)
+	tasks().Where("created_at >= now() - interval '14 days' AND created_at < now() - interval '7 days'").
 		Count(&prevWeek)
 	switch {
 	case prevWeek > 0:

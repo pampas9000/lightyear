@@ -27,7 +27,9 @@
         "local_transcode": "ローカル変換",
         "api_keys": "API キー",
         "usage": "使用量",
-        "projects": "プロジェクト"
+        "projects": "プロジェクト",
+        "workspace": "ワークスペース",
+        "local_tools": "ローカル"
     },
     "sidebar": {
         "tagline": "プレミアムメディアハブ",
@@ -79,8 +81,6 @@
         "files_count": "{count} ファイル",
         "failed_count": "{count} 件失敗",
         "records_note": "これは処理の記録です。出力ファイルは保存期間が過ぎると削除されます。",
-        "project_label": "プロジェクト",
-        "all_projects": "すべてのプロジェクト",
         "show_items": "{count} 件を表示",
         "hide_items": "{count} 件を隠す",
         "source_web": "Web",
@@ -114,7 +114,7 @@
         "creating_task": "タスクを作成中...",
         "task_created": "タスクが作成されました",
         "unsupported_file_type": "「{name}」は対応していない画像形式です。JPEG、PNG、WebP、GIF、TIFF、HEIC、AVIF、JPEG XL のいずれかを使用してください。",
-        "project_label": "プロジェクト"
+        "project_hint": "{name} に送信します"
     },
     "task_detail": {
         "back_to_tasks": "タスク一覧に戻る",
@@ -365,6 +365,14 @@
         "toast_deleted": "プロジェクトを削除しました",
         "delete_blocked_default": "デフォルトプロジェクトは削除できません。",
         "delete_blocked_has_tasks": "このプロジェクトにはまだタスクがあります。先にタスクを削除してください。",
-        "delete_blocked_used_by_api_key": "有効な API キーがこのプロジェクトをデフォルトにしています。先にキーを無効化してください。"
+        "delete_blocked_used_by_api_key": "有効な API キーがこのプロジェクトをデフォルトにしています。先にキーを無効化してください。",
+        "current_label": "プロジェクト",
+        "current_tooltip": "プロジェクト: {name}",
+        "switch_to": "プロジェクトを切り替え",
+        "new_project": "新しいプロジェクト",
+        "manage": "プロジェクトを管理",
+        "create_switches": "作成すると新しいプロジェクトに切り替わります。",
+        "current_badge": "現在",
+        "use_project": "切り替え"
     }
 }

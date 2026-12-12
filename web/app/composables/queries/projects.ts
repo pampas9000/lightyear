@@ -20,7 +20,7 @@ export const useProjects = () => {
     return query;
 };
 
-/** Create, rename and delete. Each success refetches the list. */
+/** Create, rename and delete. Each resolves once the list has been refetched. */
 export const useProjectMutations = () => {
     const api = useApi();
     const queryClient = useQueryClient();
@@ -29,20 +29,20 @@ export const useProjectMutations = () => {
     const create = useMutation({
         mutationFn: async (name: string) =>
             (await api<ApiResponse<Project>>("/projects", { method: "POST", body: { name } })).data,
-        onSuccess: () => void refresh(),
+        onSuccess: () => refresh(),
     });
 
     const rename = useMutation({
         mutationFn: async ({ id, name }: { id: string; name: string }) =>
             (await api<ApiResponse<Project>>(`/projects/${id}`, { method: "PATCH", body: { name } })).data,
-        onSuccess: () => void refresh(),
+        onSuccess: () => refresh(),
     });
 
     const remove = useMutation({
         mutationFn: async (id: string) => {
             await api<ApiResponse<Project>>(`/projects/${id}`, { method: "DELETE" });
         },
-        onSuccess: () => void refresh(),
+        onSuccess: () => refresh(),
     });
 
     return { create, rename, remove };

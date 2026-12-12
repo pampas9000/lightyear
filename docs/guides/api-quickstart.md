@@ -164,7 +164,7 @@ curl -sS -i -X POST "$LIGHTYEAR_API/v1/tasks" \
 
 ### 放进项目
 
-任务按项目归组，Web 控制台的任务页可以按项目查看。请求里给 `project_id` 就进入该项目：
+任务按项目归组，Web 控制台在侧边栏顶部切换当前项目，任务页与概览只显示当前项目。请求里给 `project_id` 就进入该项目：
 
 ```json
 { "project_id": "0198…",
@@ -172,7 +172,7 @@ curl -sS -i -X POST "$LIGHTYEAR_API/v1/tasks" \
   "options": { "format": "webp" } }
 ```
 
-不给时，任务进入这个 API Key 的默认项目（在控制台创建 key 时可选）；key 没有设置时，进入账户的默认项目。`GET /v1/projects` 列出你的项目和它们的 `id`，项目在控制台的「项目」设置页创建和改名。`project_id` 不是你的项目时返回 `404 error.project.not_found`。每个接入方用一个设置了默认项目的 key，就不必在每个请求里带 `project_id`。
+不给时，任务进入这个 API Key 的默认项目（在控制台创建 key 时可选）；key 没有设置时，进入账户的默认项目。`GET /v1/projects` 列出你的项目和它们的 `id`，项目在控制台的「项目」页（`/projects`，侧边栏的项目切换器里也能进入）创建和改名。`project_id` 不是你的项目时返回 `404 error.project.not_found`。每个接入方用一个设置了默认项目的 key，就不必在每个请求里带 `project_id`。
 
 ### 用 `Idempotency-Key` 安全重试
 

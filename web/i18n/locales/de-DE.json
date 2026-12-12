@@ -27,7 +27,9 @@
         "local_transcode": "Lokale Transkodierung",
         "api_keys": "API-Schlüssel",
         "usage": "Nutzung",
-        "projects": "Projekte"
+        "projects": "Projekte",
+        "workspace": "Arbeitsbereich",
+        "local_tools": "Lokal"
     },
     "sidebar": {
         "tagline": "Premium Media Hub",
@@ -79,8 +81,6 @@
         "files_count": "{count} Dateien",
         "failed_count": "{count} fehlgeschlagen",
         "records_note": "Dies sind Verarbeitungsprotokolle. Ausgaben werden nach Ablauf der Aufbewahrungsfrist gelöscht.",
-        "project_label": "Projekt",
-        "all_projects": "Alle Projekte",
         "show_items": "{count} Einträge anzeigen",
         "hide_items": "{count} Einträge ausblenden",
         "source_web": "Web",
@@ -114,7 +114,7 @@
         "creating_task": "Aufgabe wird erstellt...",
         "task_created": "Aufgabe erstellt",
         "unsupported_file_type": "„{name}“ ist kein unterstütztes Bild. Verwenden Sie JPEG, PNG, WebP, GIF, TIFF, HEIC, AVIF oder JPEG XL.",
-        "project_label": "Projekt"
+        "project_hint": "Wird an {name} gesendet"
     },
     "task_detail": {
         "back_to_tasks": "Zurück zu Aufgaben",
@@ -365,6 +365,14 @@
         "toast_deleted": "Projekt gelöscht",
         "delete_blocked_default": "Das Standardprojekt kann nicht gelöscht werden.",
         "delete_blocked_has_tasks": "Dieses Projekt enthält noch Aufgaben. Lösche sie zuerst.",
-        "delete_blocked_used_by_api_key": "Ein aktiver API-Schlüssel nutzt dieses Projekt als Standard. Widerrufe den Schlüssel zuerst."
+        "delete_blocked_used_by_api_key": "Ein aktiver API-Schlüssel nutzt dieses Projekt als Standard. Widerrufe den Schlüssel zuerst.",
+        "current_label": "Projekt",
+        "current_tooltip": "Projekt: {name}",
+        "switch_to": "Projekt wechseln",
+        "new_project": "Neues Projekt",
+        "manage": "Projekte verwalten",
+        "create_switches": "Danach arbeitest du im neuen Projekt.",
+        "current_badge": "Aktuell",
+        "use_project": "Wechseln"
     }
 }

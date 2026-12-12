@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
 import { describe } from '~/lib/image-options'
 import type { Task, TaskStatus } from '~/lib/types/task'
 import { useTaskList, useTaskMutations } from '~/composables/queries/tasks'
-import { useProjects } from '~/composables/queries/projects'
+import { useCurrentProject } from '~/composables/useCurrentProject'
 import { renderState } from '~/composables/queries/prefetch'
 import { groupItems, itemCount, ITEMS_EXPANDED_UP_TO } from '~/lib/task-items'
 import TaskItemRows from '~/components/task/TaskItemRows.vue'
@@ -57,32 +56,11 @@ const currentPage = ref(1)
 const itemsPerPage = 12
 const statusFilter = ref("ALL")
 
-// The project filter lives in the URL (?project=), so a filtered list can be
-// linked to and survives going back from a task. With one project there is
-// nothing to switch between, and the switcher is hidden.
-const ALL_PROJECTS = 'all'
-const route = useRoute()
-const router = useRouter()
-const projectsQuery = useProjects()
-const projects = computed(() => projectsQuery.data.value ?? [])
-const multiProject = computed(() => projects.value.length > 1)
-const projectFilter = computed<string>({
-    get: () => (typeof route.query.project === 'string' && route.query.project) || ALL_PROJECTS,
-    set: (value) => {
-        const { project: _drop, ...rest } = route.query
-        void router.replace({ query: value === ALL_PROJECTS ? rest : { ...rest, project: value } })
-    },
-})
-const selectedProject = computed(() =>
-    projectFilter.value === ALL_PROJECTS ? undefined : projectFilter.value,
-)
-const projectName = (id: string) => projects.value.find(p => p.id === id)?.name
-const newTaskLink = computed(() =>
-    selectedProject.value ? { path: '/tasks/new', query: { project: selectedProject.value } } : '/tasks/new',
-)
+// The list shows the current project's tasks (the sidebar switches it).
+const { current, currentId } = useCurrentProject()
 
 // A new filter starts from its first page.
-watch([statusFilter, projectFilter], () => {
+watch([statusFilter, currentId], () => {
     currentPage.value = 1
 })
 
@@ -90,8 +68,8 @@ const listQuery = useTaskList(() => ({
     page: currentPage.value,
     limit: itemsPerPage,
     status: statusFilter.value === 'ALL' ? undefined : statusFilter.value,
-    projectId: selectedProject.value,
-}))
+    projectId: currentId.value,
+}), () => !!currentId.value)
 const tasks = computed<Task[] | null>(() => listQuery.data.value?.items ?? null)
 const totalTasks = computed(() => listQuery.data.value?.total ?? 0)
 // The previous page stays in the cache while the next loads, but the list
@@ -223,31 +201,26 @@ const getMediaFlow = (task: Task) => {
 </script>
 
 <template>
-    <div class="w-full max-w-7xl mx-auto space-y-5 pb-12 font-sans">
-        <!-- Top Header Bar (WASM Local Transcoding Sandbox Style) -->
+    <div class="w-full space-y-5 pb-12 font-sans">
+        <!-- Top Header Bar -->
         <header class="flex flex-wrap items-center justify-between gap-4">
-            <div>
+            <div class="min-w-0">
                 <h1 class="text-xl font-semibold tracking-tight text-ink">{{ $t('dashboard.title') }}</h1>
-                <p class="mt-1 text-sm text-ink-subtle tabular-nums">{{ totalTasks }} {{ $t('nav.tasks') }}</p>
+                <p class="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-subtle tabular-nums">
+                    <template v-if="current">
+                        <span class="inline-flex items-center gap-1.5 text-ink-muted font-medium">
+                            <FolderKanban class="w-3.5 h-3.5 text-ink-subtle shrink-0" />
+                            <span>{{ current.name }}</span>
+                        </span>
+                        <span aria-hidden="true">·</span>
+                    </template>
+                    <span>{{ totalTasks }} {{ $t('nav.tasks') }}</span>
+                </p>
                 <p class="mt-0.5 text-xs text-ink-subtle">{{ $t('tasks.records_note') }}</p>
             </div>
             <div class="flex items-center gap-2">
-                <Select v-if="multiProject" v-model="projectFilter">
-                    <SelectTrigger class="w-[200px] h-8 text-xs text-ink cursor-pointer" :aria-label="$t('tasks.project_label')">
-                        <FolderKanban class="w-3.5 h-3.5 mr-1.5 text-ink-subtle" />
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent class="bg-popover border-hairline rounded-lg text-ink shadow-md">
-                        <SelectGroup>
-                            <SelectItem :value="ALL_PROJECTS" class="text-xs font-medium cursor-pointer">{{ $t('tasks.all_projects') }}</SelectItem>
-                            <SelectItem v-for="p in projects" :key="p.id" :value="p.id" class="text-xs font-medium cursor-pointer">
-                                {{ p.name }}
-                            </SelectItem>
-                        </SelectGroup>
-                    </SelectContent>
-                </Select>
-                <NuxtLink :to="newTaskLink">
-                    <Button size="sm" class="h-8 px-3 text-xs gap-1.5 cursor-pointer">
+                <NuxtLink to="/tasks/new">
+                    <Button variant="outline" size="sm" class="h-8 px-3 text-xs gap-1.5 cursor-pointer">
                         <Plus class="w-3.5 h-3.5" stroke-width="2.25" />
                         <span>{{ $t('nav.new_task') }}</span>
                     </Button>
@@ -342,13 +315,6 @@ const getMediaFlow = (task: Task) => {
                                         <Globe v-else class="w-3 h-3" />
                                         {{ sourceLabel(task) }}
                                     </span>
-                                    <template v-if="multiProject && !selectedProject && projectName(task.project_id)">
-                                        <div class="w-1 h-1 rounded-full bg-hairline-strong"></div>
-                                        <span class="inline-flex items-center gap-1 text-[11px] text-ink-subtle">
-                                            <FolderKanban class="w-3 h-3" />
-                                            {{ projectName(task.project_id) }}
-                                        </span>
-                                    </template>
                                     <div class="w-1 h-1 rounded-full bg-hairline-strong"></div>
                                     <span class="font-mono text-xs">
                                         {{ task.status === 'COMPLETED' ? $t('tasks.completed_time', { time: relative(task.updated_at) }) : $t('tasks.started_time', { time: relative(task.created_at) }) }}
@@ -448,7 +414,7 @@ const getMediaFlow = (task: Task) => {
                 <p class="text-xs text-ink-subtle max-w-xs mx-auto mb-4">
                     {{ $t('dashboard.no_tasks_desc') }}
                 </p>
-                <NuxtLink :to="newTaskLink">
+                <NuxtLink to="/tasks/new">
                     <Button size="sm" class="bg-primary hover:bg-primary-hover text-primary-foreground font-semibold px-4 h-8 text-xs rounded-lg transition-all cursor-pointer shadow-xs">
                         {{ $t('dashboard.create_first') }}
                     </Button>

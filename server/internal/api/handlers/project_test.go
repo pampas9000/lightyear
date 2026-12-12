@@ -99,6 +99,25 @@ func TestConsoleProjects(t *testing.T) {
 		t.Errorf("default project lists %d tasks", page.Total)
 	}
 
+	// Stats follow the same filter: the Blog task, none in the default project.
+	for id, want := range map[string]int{blog.ID.String(): 1, def.String(): 0} {
+		status, env := call(http.MethodGet, "/api/tasks/stats?project_id="+id, "")
+		var st struct {
+			Pending         int `json:"PENDING"`
+			Processing      int `json:"PROCESSING"`
+			Completed       int `json:"COMPLETED"`
+			Failed          int `json:"FAILED"`
+			PartiallyFailed int `json:"PARTIALLY_FAILED"`
+		}
+		_ = json.Unmarshal(env.Data, &st)
+		if n := st.Pending + st.Processing + st.Completed + st.Failed + st.PartiallyFailed; status != http.StatusOK || n != want {
+			t.Errorf("stats of %s: %d, %d tasks; want %d", id, status, n, want)
+		}
+	}
+	if status, env := call(http.MethodGet, "/api/tasks/stats?project_id="+uuid.NewString(), ""); status != http.StatusNotFound || env.Code != "error.project.not_found" {
+		t.Errorf("stats of a missing project: %d %s", status, env.Code)
+	}
+
 	reason := func(env consoleEnvelope) string {
 		var d struct {
 			Reason string `json:"reason"`
